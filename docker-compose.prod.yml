@@ -1,0 +1,66 @@
+# Chạy production trên VPS: Caddy (HTTPS tự động) → api → MongoDB.
+# VPS chỉ cần Docker, không cần cài Node/npm: image api tự cài trong lúc build.
+# Hướng dẫn: docs/DEPLOY_VPS.md
+#   docker compose -f docker-compose.prod.yml up -d --build
+# Biến lấy từ file .env cùng thư mục (xem cuối .env.example).
+name: vaio
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?Thiếu API_DOMAIN trong .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - api
+
+  api:
+    build: .
+    image: vaio-api
+    restart: unless-stopped
+    env_file: .env
+    # Ghi đè các giá trị trong .env cho đúng môi trường container.
+    environment:
+      NODE_ENV: production
+      PORT: '8000'
+      TRUST_PROXY: '1'
+      UPLOAD_DIR: /app/uploads
+      MONGO_URI: mongodb://${MONGO_ROOT_USER:-vaio}:${MONGO_ROOT_PASSWORD:?Thiếu MONGO_ROOT_PASSWORD trong .env}@mongo:27017/vaio?authSource=admin
+    volumes:
+      - uploads:/app/uploads
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+  mongo:
+    # VPS có CPU không hỗ trợ AVX thì mongo 5+ không chạy: đặt MONGO_IMAGE=mongo:4.4
+    image: ${MONGO_IMAGE:-mongo:8}
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER:-vaio}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?Thiếu MONGO_ROOT_PASSWORD trong .env}
+    volumes:
+      - mongo-data:/data/db
+    # Không mở cổng ra ngoài: chỉ api trong cùng mạng Docker kết nối được.
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - mongosh --quiet --eval 'db.adminCommand("ping").ok' || mongo --quiet --eval 'db.adminCommand("ping").ok'
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+volumes:
+  caddy-data:
+  caddy-config:
+  uploads:
+  mongo-data:

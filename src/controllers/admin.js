@@ -11,6 +11,15 @@ const today = () => new Date().toISOString().slice(0, 10);
 // --- Tổng quan & cài đặt
 const stats = async (req, res) => ok(res, await candidatesService.stats());
 
+// IP mà giới hạn tần suất và captcha đang dùng (req.ip) so với chuỗi
+// X-Forwarded-For nhận được. req.ip phải là IP thật của người gọi.
+const clientIp = (req, res) =>
+  ok(res, {
+    ip: req.ip,
+    forwardedFor: req.get('x-forwarded-for') || null,
+    trustProxy: req.app.get('trust proxy'),
+  });
+
 const getSettings = async (req, res) => ok(res, await settingsService.get());
 
 const updateSettings = async (req, res) =>
@@ -91,6 +100,7 @@ const deleteHandbook = async (req, res) =>
 
 module.exports = {
   stats,
+  clientIp,
   getSettings,
   updateSettings,
   importCandidates,

@@ -1,0 +1,6 @@
+# Caddy tự xin và gia hạn chứng chỉ HTTPS (Let's Encrypt) cho API_DOMAIN.
+# Yêu cầu: bản ghi A của tên miền trỏ về IP VPS, cổng 80 và 443 mở.
+{$API_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy api:8000
+}

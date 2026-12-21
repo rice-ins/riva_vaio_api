@@ -13,6 +13,8 @@ const schemas = require('../middlewares/schemas');
 const router = express.Router();
 
 router.get('/stats', controller.stats);
+// Chẩn đoán proxy: xem server nhận IP người dùng ra sao (chỉnh TRUST_PROXY).
+router.get('/debug/client-ip', controller.clientIp);
 
 router.get('/settings', controller.getSettings);
 router.put(

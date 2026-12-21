@@ -135,6 +135,7 @@ test('route admin trả 401 khi thiếu / sai token', async () => {
     ['get', '/auths/verify'],
     ['get', '/me'],
     ['get', '/admin/stats'],
+    ['get', '/admin/debug/client-ip'],
     ['get', '/admin/settings'],
     ['put', '/admin/settings'],
     ['post', '/admin/candidates/import'],
@@ -163,6 +164,18 @@ test('route admin trả 401 khi thiếu / sai token', async () => {
       'UNAUTHORIZED',
     );
   }
+});
+
+test('admin: chẩn đoán IP trả req.ip và X-Forwarded-For', async () => {
+  const res = await request(app)
+    .get(`${API}/admin/debug/client-ip`)
+    .set('Authorization', `Bearer ${token}`)
+    .set('X-Forwarded-For', '203.0.113.7');
+  assert.equal(res.status, 200);
+  assert.equal(res.body.result.forwardedFor, '203.0.113.7');
+  assert.equal(typeof res.body.result.ip, 'string');
+  // Test chạy với TRUST_PROXY mặc định (false): không tin header giả mạo.
+  assert.notEqual(res.body.result.ip, '203.0.113.7');
 });
 
 test('đường dẫn không tồn tại → 404, JSON hỏng → 400', async () => {

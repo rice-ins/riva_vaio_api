@@ -124,6 +124,7 @@ Lỗi: `LOOKUP_CLOSED` (403), `CANDIDATE_NOT_FOUND` (404).
 | Method | Path | Ghi chú |
 | --- | --- | --- |
 | GET | `/admin/stats` | `{ candidates, round2Qualified, certificates, registrations: { pending, approved, rejected } }` |
+| GET | `/admin/debug/client-ip` | Chẩn đoán proxy: `{ ip, forwardedFor, trustProxy }`. `ip` là IP mà giới hạn tần suất và captcha dùng; phải trùng IP thật của người gọi, nếu không thì chỉnh `TRUST_PROXY` |
 | GET | `/admin/settings` | `Settings` |
 | PUT | `/admin/settings` | body: bất kỳ trường nào trong `sbdPrefix, lookupOpen, round1ResultPublished, registrationOpen, certificateDownloadOpen` → `Settings`. Lỗi `SBD_PREFIX_LOCKED` (409) |
 | POST | `/admin/candidates/import?dryRun=true\|false` | multipart, field `file` (.xlsx). Xem dưới |

@@ -68,6 +68,10 @@ API công khai chỉ cần SBD vòng 1 nên không bao giờ trả số điện 
 
 ## Triển khai
 
+Triển khai lên Render (nhanh nhất, kèm MongoDB Atlas + Cloudinary): xem [docs/DEPLOY_RENDER.md](docs/DEPLOY_RENDER.md).
+
+Triển khai lên VPS (chỉ cần Docker, không cần cài Node): xem [docs/DEPLOY_VPS.md](docs/DEPLOY_VPS.md), dùng `docker-compose.prod.yml` (Caddy HTTPS + api + MongoDB) và `deploy/backup.sh`.
+
 ```bash
 docker build -t vaio-api .
 docker run -d -p 8000:8000 \
