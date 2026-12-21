@@ -1,0 +1,9 @@
+node_modules
+uploads
+samples
+tests
+docs
+.git
+.env
+.env.*
+npm-debug.log*
