@@ -13,7 +13,7 @@ const router = express.Router();
 router.use(publicPostLimiter, publicGetLimiter);
 
 router.get('/config', controller.getConfig);
-// Hai API trả thông tin thí sinh theo SBD đều qua captcha (nếu bật).
+// API trả thông tin thí sinh theo SBD phải qua captcha (nếu bật).
 router.post(
   '/lookup',
   requireCaptcha,
@@ -23,15 +23,9 @@ router.post(
 router.get('/certificates/:sbd', controller.downloadCertificate);
 router.get('/handbook', controller.downloadHandbook);
 router.post(
-  '/registrations/check',
-  requireCaptcha,
-  validateBody(schemas.sbdOnly),
-  controller.checkRegistration,
-);
-router.post(
-  '/registrations',
-  validateBody(schemas.registration),
-  controller.submitRegistration,
+  '/edit-requests',
+  validateBody(schemas.editRequest),
+  controller.submitEditRequest,
 );
 
 module.exports = router;

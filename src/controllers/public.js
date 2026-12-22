@@ -7,11 +7,8 @@ const getConfig = async (req, res) => ok(res, await publicService.getConfig());
 const lookup = async (req, res) =>
   ok(res, await publicService.lookup(req.body.sbd));
 
-const checkRegistration = async (req, res) =>
-  ok(res, await publicService.checkRegistration(req.body.sbd));
-
-const submitRegistration = async (req, res) =>
-  ok(res, await publicService.submitRegistration(req.body));
+const submitEditRequest = async (req, res) =>
+  ok(res, await publicService.submitEditRequest(req.body));
 
 const downloadCertificate = async (req, res) =>
   sendStoredFile(res, await filesService.publicCertificate(req.params.sbd));
@@ -22,8 +19,7 @@ const downloadHandbook = async (req, res) =>
 module.exports = {
   getConfig,
   lookup,
-  checkRegistration,
-  submitRegistration,
+  submitEditRequest,
   downloadCertificate,
   downloadHandbook,
 };

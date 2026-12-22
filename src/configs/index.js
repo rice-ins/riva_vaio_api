@@ -82,7 +82,7 @@ if (
   );
 }
 
-// Captcha (Cloudflare Turnstile) cho tra cứu và kiểm tra SBD khi đăng ký.
+// Captcha (Cloudflare Turnstile) cho tra cứu.
 const captcha = {
   enabled: (env.CAPTCHA_ENABLED || '').trim().toLowerCase() === 'true',
   siteKey: env.CAPTCHA_SITE_KEY || '',

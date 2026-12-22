@@ -16,7 +16,7 @@ test('POST công khai bị giới hạn theo IP, GET không bị tính chung', a
     assert.equal(res.status, 403); // tra cứu đang đóng, chưa bị chặn
   }
   const blocked = await request(app)
-    .post('/api/v1/public/registrations/check')
+    .post('/api/v1/public/lookup')
     .send({ sbd: 'X' });
   assert.equal(blocked.status, 429);
   assert.deepEqual(

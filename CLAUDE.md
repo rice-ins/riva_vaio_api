@@ -17,7 +17,7 @@ Backend kỳ thi VAIO. Node 24, CommonJS, Express 5, Mongoose 9 (MongoDB standal
 | `configs/` | Nơi DUY NHẤT đọc `process.env`. Thêm biến thì thêm cả vào `.env.example` |
 | `constants/` | Hằng số: trạng thái, cột Excel, giới hạn file |
 | `errors/` | `AppError` + bảng `ERRORS` (errorCode → http status, thông báo). Ném lỗi bằng `createError('MÃ_LỖI')` |
-| `models/` | Mongoose: `Admin`, `Candidate`, `Registration`, `Setting` (singleton `_id: 'main'`), `Counter` |
+| `models/` | Mongoose: `Admin`, `Candidate`, `EditRequest`, `Registration` (chỉ để chuyển dữ liệu cũ), `Setting` (singleton `_id: 'main'`), `Counter` |
 | `services/` | Toàn bộ nghiệp vụ, gọi model trực tiếp. `serializers.js` chuyển document → kiểu trong API.md |
 | `controllers/` | Mỏng: lấy tham số, gọi service, trả `{ status: 1, result }` qua `respond.js` |
 | `routes/` | Khai báo route + middleware |
@@ -29,15 +29,16 @@ Backend kỳ thi VAIO. Node 24, CommonJS, Express 5, Mongoose 9 (MongoDB standal
 - Lỗi: luôn `throw createError(code, message?, extra?)`; Express 5 tự chuyển lỗi async về `errorHandler`. Không tự `res.status(4xx)` trong controller. Thông báo lỗi bằng tiếng Việt.
 - SBD luôn qua `normalizeSbd` (bỏ khoảng trắng, in hoa) trước khi lưu / so khớp.
 - `dob` lưu dạng chuỗi `YYYY-MM-DD` (không dùng `Date`, tránh lệch múi giờ).
-- `Candidate` giữ thông tin gốc đã import; thông tin thí sinh sửa khi đăng ký nằm ở `Registration`. `original` / `changedFields` được tính lúc trả về.
+- `Candidate` giữ thông tin hiện hành; thông tin thí sinh xin sửa nằm ở `EditRequest.changes`, chỉ ghi vào `Candidate` khi admin duyệt. `requested` / `changedFields` được tính lúc trả về.
+- `submit` trong `services/editRequests.js`: không trả `NO_CHANGES` dựa trên `phone` / `email`, nếu không người lạ dò được số đầy đủ.
 - API công khai (`services/public.js`) chỉ trả dữ liệu qua `serialize.publicInfo` — không bao giờ trả `phone` / `email` đầy đủ.
 - File upload: multer ghi xuống `UPLOAD_DIR/{certificates,handbook}` với tên do `randomFileName()` sinh; không bao giờ ghép đường dẫn từ tên file người dùng gửi. Mọi thao tác lưu / kiểm tra / xóa / gửi file đi qua `utils/storage.js` (`store`, `exists`, `remove`, `send`), không gọi thẳng `fs` hay SDK Cloudinary trong service. `fileInfo.storage` (`local` \| `cloudinary`) ghi nơi file đang nằm; thay / xóa file phải gọi `storage.remove` cho file cũ. Test Cloudinary (`tests/storage.test.js`) dùng SDK giả, không gọi mạng.
 - Captcha: `middlewares/captcha.js` (`requireCaptcha`) đặt TRƯỚC `validateBody` trên các route công khai trả thông tin thí sinh theo SBD; thêm API công khai kiểu đó thì gắn nó vào. Không gọi được Cloudflare thì từ chối (503), không cho qua. Test (`tests/captcha.test.js`) thay `fetch` bằng bản giả.
 
 ## Những chỗ dễ sai
 
-- **Duyệt đăng ký** (`services/registrations.js` → `approveOne`): giữ chỗ nguyên tử `pending → approved` trước, rồi mới `$inc` bộ đếm, rồi ghi `seq` + `sbd2`. Đừng đảo thứ tự (lấy seq trước sẽ tạo lỗ khi hai request cùng duyệt một đăng ký). Unique index trên `seq` / `sbd2` là chốt chặn cuối.
+- **Cấp SBD vòng 2** (`services/round2.js` → `issueMissingSbd2`): giữ một dải `seq` bằng một `$inc` nguyên tử rồi ghi với điều kiện `sbd2: null`, nên gọi lại hay chạy song song đều an toàn. Mọi chỗ bật `round2Qualified` phải gọi `requirePrefix` trước và hàm này sau. Không bao giờ xóa `seq` / `sbd2` của thí sinh. Unique index là chốt chặn cuối.
 - **Feistel** (`utils/feistel.js`) là bản chuyển của `certification/ma_chung_chi.py`; `tests/feistel.test.js` có vector đối chiếu với bản Python. Sửa thuật toán hoặc đổi `SBD_SECRET` sẽ làm sai mọi SBD vòng 2 đã cấp.
-- **Mã SBD**: `Setting.sbdPrefixLocked` được bật nguyên tử ngay trước khi cấp SBD đầu tiên (`lockSbdPrefix`); đổi mã dùng điều kiện `sbdPrefixLocked ≠ true` trong chính lệnh ghi.
+- **Mã SBD**: `Setting.sbdPrefixLocked` được bật nguyên tử ngay trước khi cấp SBD đầu tiên (`services/round2.js`); đổi mã dùng điều kiện `sbdPrefixLocked ≠ true` trong chính lệnh ghi.
 - Test tích hợp (`tests/api.test.js`) chạy tuần tự trên một DB dùng chung, test sau phụ thuộc trạng thái của test trước.
 - Không tạo / sửa file `.env*` nào ngoài `.env.example`.

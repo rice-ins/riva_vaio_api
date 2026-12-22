@@ -40,17 +40,12 @@ router.delete('/candidates/:id', controller.deleteCandidate);
 
 router.post('/round2/import', xlsxUpload, requireFile, controller.importRound2);
 
-router.get('/registrations', controller.listRegistrations);
-router.get('/registrations/export', controller.exportRegistrations);
+router.get('/edit-requests', controller.listEditRequests);
+router.post('/edit-requests/:id/approve', controller.approveEditRequest);
 router.post(
-  '/registrations/approve',
-  validateBody(schemas.approve),
-  controller.approveRegistrations,
-);
-router.post(
-  '/registrations/:id/reject',
+  '/edit-requests/:id/reject',
   validateBody(schemas.reject),
-  controller.rejectRegistration,
+  controller.rejectEditRequest,
 );
 
 router.post(

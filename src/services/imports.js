@@ -1,5 +1,5 @@
-const { Candidate, Registration } = require('../models');
-const { ROUND1_COLUMNS, REGISTRATION_STATUS } = require('../constants');
+const { Candidate } = require('../models');
+const { ROUND1_COLUMNS } = require('../constants');
 const { createError } = require('../errors');
 const {
   readFirstSheet,
@@ -9,6 +9,7 @@ const {
 } = require('../utils/excel');
 const { parseDobCell } = require('../utils/date');
 const { normalizeSbd } = require('../utils/sbd');
+const round2Service = require('./round2');
 
 const BATCH = 1000;
 
@@ -124,8 +125,10 @@ const importRound1 = async (buffer, { dryRun }) => {
   return result;
 };
 
-// Import danh sách SBD vòng 1 được vào vòng 2.
+// Import danh sách SBD vòng 1 được vào vòng 2; cấp luôn SBD vòng 2.
 const importRound2 = async (buffer, { dryRun, replace }) => {
+  // Kiểm tra ngay từ dry run để admin biết phải đặt mã trước.
+  await round2Service.requirePrefix();
   const { headers, rows } = await readFirstSheet(buffer);
   const { map: columns, missing } = resolveColumns(headers, [
     { field: 'sbd', header: 'SBD' },
@@ -161,42 +164,14 @@ const importRound2 = async (buffer, { dryRun, replace }) => {
   });
   errors.sort((a, b) => a.row - b.row);
 
-  let unqualifyIds = [];
-  let keptBecauseRegistered = [];
-  if (replace) {
-    const others = await Candidate.find(
-      { round2Qualified: true, sbd: { $nin: sbds } },
-      { sbd: 1 },
-    ).lean();
-    const registered = new Set(
-      (
-        await Registration.find(
-          {
-            candidate: { $in: others.map((c) => c._id) },
-            status: {
-              $in: [REGISTRATION_STATUS.PENDING, REGISTRATION_STATUS.APPROVED],
-            },
-          },
-          { candidate: 1 },
-        ).lean()
-      ).map((r) => String(r.candidate)),
-    );
-    keptBecauseRegistered = others
-      .filter((c) => registered.has(String(c._id)))
-      .map((c) => c.sbd)
-      .sort();
-    unqualifyIds = others
-      .filter((c) => !registered.has(String(c._id)))
-      .map((c) => c._id);
-  }
+  const outsideFile = { round2Qualified: true, sbd: { $nin: sbds } };
 
   const result = {
     dryRun,
     total: rows.length,
     matched: candidates.length,
     alreadyQualified: candidates.filter((c) => c.round2Qualified).length,
-    toUnqualify: unqualifyIds.length,
-    keptBecauseRegistered,
+    toUnqualify: replace ? await Candidate.countDocuments(outsideFile) : 0,
     errors,
   };
   if (dryRun) return result;
@@ -210,12 +185,12 @@ const importRound2 = async (buffer, { dryRun, replace }) => {
       { $set: { round2Qualified: true } },
     );
   }
-  for (let i = 0; i < unqualifyIds.length; i += 5000) {
-    await Candidate.updateMany(
-      { _id: { $in: unqualifyIds.slice(i, i + 5000) } },
-      { $set: { round2Qualified: false } },
-    );
+  if (replace) {
+    await Candidate.updateMany(outsideFile, {
+      $set: { round2Qualified: false },
+    });
   }
+  await round2Service.issueMissingSbd2();
   return result;
 };
 

@@ -1,9 +1,16 @@
 const config = require('./configs');
 const app = require('./app');
 const db = require('./db');
+const migrations = require('./services/migrations');
 
 const start = async () => {
   await db.connect(config.mongoUri);
+  const { migrated, issued } = await migrations.run();
+  if (migrated || issued) {
+    console.log(
+      `[vaio-api] đã chuyển ${migrated} đăng ký cũ, cấp bù ${issued} SBD vòng 2`,
+    );
+  }
   const server = app.listen(config.port, () => {
     console.log(
       `[vaio-api] đang chạy ở cổng ${config.port} (${config.NODE_ENV})`,

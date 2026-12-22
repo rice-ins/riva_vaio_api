@@ -12,7 +12,6 @@ const settingSchema = new mongoose.Schema(
     sbdPrefixLocked: { type: Boolean, default: false },
     lookupOpen: { type: Boolean, default: false },
     round1ResultPublished: { type: Boolean, default: false },
-    registrationOpen: { type: Boolean, default: false },
     certificateDownloadOpen: { type: Boolean, default: false },
     handbook: { type: fileInfoSchema, default: null },
   },

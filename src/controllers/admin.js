@@ -1,6 +1,6 @@
 const candidatesService = require('../services/candidates');
 const importsService = require('../services/imports');
-const registrationsService = require('../services/registrations');
+const editRequestsService = require('../services/editRequests');
 const settingsService = require('../services/settings');
 const filesService = require('../services/files');
 const { parsePagination, parseBool } = require('../utils/query');
@@ -59,25 +59,21 @@ const updateCandidate = async (req, res) =>
 const deleteCandidate = async (req, res) =>
   ok(res, await candidatesService.remove(req.params.id));
 
-// --- Đăng ký vòng 2
-const listRegistrations = async (req, res) =>
+// --- Yêu cầu chỉnh sửa thông tin
+const listEditRequests = async (req, res) =>
   ok(
     res,
-    await registrationsService.list(req.query, parsePagination(req.query)),
+    await editRequestsService.list(req.query, parsePagination(req.query)),
   );
 
-const exportRegistrations = async (req, res) =>
-  sendXlsx(
+const approveEditRequest = async (req, res) =>
+  ok(res, await editRequestsService.approve(req.params.id, req.admin));
+
+const rejectEditRequest = async (req, res) =>
+  ok(
     res,
-    await registrationsService.exportXlsx(req.query),
-    `dang-ky-vong-2_${today()}.xlsx`,
+    await editRequestsService.reject(req.params.id, req.body.reason, req.admin),
   );
-
-const approveRegistrations = async (req, res) =>
-  ok(res, await registrationsService.approve(req.body.ids, req.admin));
-
-const rejectRegistration = async (req, res) =>
-  ok(res, await registrationsService.reject(req.params.id, req.body.reason));
 
 // --- Chứng chỉ & sổ tay
 const uploadCertificates = async (req, res) =>
@@ -109,10 +105,9 @@ module.exports = {
   exportCandidates,
   updateCandidate,
   deleteCandidate,
-  listRegistrations,
-  exportRegistrations,
-  approveRegistrations,
-  rejectRegistration,
+  listEditRequests,
+  approveEditRequest,
+  rejectEditRequest,
   uploadCertificates,
   downloadCertificate,
   deleteCertificate,

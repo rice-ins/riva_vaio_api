@@ -9,6 +9,7 @@ const storage = require('../utils/storage');
 const settingsService = require('./settings');
 const candidatesService = require('./candidates');
 const publicService = require('./public');
+const serialize = require('./serializers');
 
 const { CERTIFICATES, HANDBOOK } = UPLOAD_SUBDIR;
 
@@ -142,7 +143,7 @@ const deleteCertificate = async (candidateId) => {
   candidate.certificate = null;
   await candidate.save();
   await storage.remove(CERTIFICATES, old);
-  return candidatesService.toCandidate(candidate);
+  return serialize.candidate(candidate);
 };
 
 // file: file của multer (đã nằm trên đĩa).
