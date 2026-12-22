@@ -94,27 +94,65 @@ const sendLocal = (res, subdir, info) =>
     );
   });
 
-// Server tải file từ Cloudinary rồi chuyển tiếp: URL có chữ ký không lộ ra
-// ngoài, các công tắc (tải chứng chỉ) và tên file gốc vẫn do server quyết định.
-const sendCloudinary = async (res, subdir, info) => {
-  const url = cloudinary.url(publicId(subdir, info.storedName), {
-    ...CLOUD_OPTIONS,
-    sign_url: true,
-    secure: true,
-  });
+// Cách lấy file từ Cloudinary, theo thứ tự thử:
+// 1. URL CDN có chữ ký: nhanh, nhưng nhiều tài khoản (nhất là gói miễn phí)
+//    chặn giao file PDF qua CDN và trả 401 "deny or ACL failure".
+// 2. API tải file riêng tư (private_download_url): chạy được cả khi CDN bị
+//    chặn. Link chỉ sống EXPIRES_SECONDS giây và không bao giờ lộ ra ngoài.
+// CDN bị chặn thì nhớ lại CDN_RETRY_MS để khỏi thử thừa mỗi lần tải.
+const EXPIRES_SECONDS = 60;
+const CDN_RETRY_MS = 10 * 60 * 1000;
+let cdnDeniedUntil = 0;
+
+const storageError = (status) =>
+  createError(
+    'STORAGE_ERROR',
+    `Không lấy được file từ Cloudinary (HTTP ${status})`,
+  );
+
+// { res } khi tải được; { status } khi Cloudinary từ chối.
+const tryFetch = async (url) => {
   let upstream;
   try {
     upstream = await fetch(url);
   } catch (err) {
     throw createError('STORAGE_ERROR');
   }
-  if (!upstream.ok || !upstream.body) {
-    if (upstream.body) await upstream.body.cancel();
-    throw createError(
-      'STORAGE_ERROR',
-      `Không lấy được file từ Cloudinary (HTTP ${upstream.status})`,
+  if (upstream.ok && upstream.body) return { res: upstream };
+  if (upstream.body) await upstream.body.cancel();
+  return { status: upstream.status };
+};
+
+const openCloudinary = async (subdir, info) => {
+  const id = publicId(subdir, info.storedName);
+
+  if (Date.now() >= cdnDeniedUntil) {
+    const cdn = await tryFetch(
+      cloudinary.url(id, { ...CLOUD_OPTIONS, sign_url: true, secure: true }),
+    );
+    if (cdn.res) return cdn.res;
+    if (![401, 403].includes(cdn.status)) throw storageError(cdn.status);
+    cdnDeniedUntil = Date.now() + CDN_RETRY_MS;
+    // eslint-disable-next-line no-console
+    console.warn(
+      `[storage] Cloudinary chặn giao file qua CDN (HTTP ${cdn.status}), chuyển sang tải qua API. Bật "Allow delivery of PDF and ZIP files" (Settings → Security) để dùng CDN.`,
     );
   }
+
+  const api = await tryFetch(
+    cloudinary.utils.private_download_url(id, '', {
+      ...CLOUD_OPTIONS,
+      expires_at: Math.floor(Date.now() / 1000) + EXPIRES_SECONDS,
+    }),
+  );
+  if (api.res) return api.res;
+  throw storageError(api.status);
+};
+
+// Server tải file từ Cloudinary rồi chuyển tiếp: link Cloudinary không lộ ra
+// ngoài, các công tắc (tải chứng chỉ) và tên file gốc vẫn do server quyết định.
+const sendCloudinary = async (res, subdir, info) => {
+  const upstream = await openCloudinary(subdir, info);
   res.type('application/pdf');
   res.attachment(info.fileName);
   const length = upstream.headers.get('content-length');

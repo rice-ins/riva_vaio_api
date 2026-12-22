@@ -104,7 +104,7 @@ docker compose -f docker-compose.prod.yml exec api \
 
 ## 6. Nối frontend trên Vercel
 
-1. Vercel → Project → Settings → Environment Variables: `REACT_APP_API_URL` = `https://api.<tên-miền>` (không có `/api/v1`, không có `/` cuối).
+1. Vercel → Project → Settings → Environment Variables: `BACKEND_URL` = `https://api.<tên-miền>` (không có `/api/v1`).
 2. Deploy lại (biến này được đóng vào lúc build).
 3. Nếu bật captcha: thêm tên miền Vercel vào widget Turnstile trên Cloudflare.
 

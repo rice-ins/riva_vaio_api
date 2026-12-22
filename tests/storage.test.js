@@ -149,6 +149,43 @@ test('send: lấy file bằng URL có chữ ký và trả về với tên gốc'
   );
 });
 
+test('send: CDN chặn PDF (401) → tải qua API private_download_url', async () => {
+  const realFetch = global.fetch;
+  const urls = [];
+  global.fetch = async (url) => {
+    urls.push(String(url));
+    return String(url).includes('res.cloudinary.com')
+      ? new Response('denied', { status: 401 })
+      : new Response(PDF);
+  };
+  const warn = mock.method(console, 'warn', () => {});
+  const info = { storedName: NAME, storage: 'cloudinary', fileName: 'a.pdf' };
+  const first = await request(appSending(info)).get('/f');
+  // Lần sau không thử lại CDN nữa (đã nhớ là bị chặn).
+  const second = await request(appSending(info)).get('/f');
+  global.fetch = realFetch;
+  warn.mock.restore();
+
+  assert.equal(first.status, 200);
+  assert.equal(second.status, 200);
+  assert.equal(urls.length, 3);
+  assert.match(urls[0], /^https:\/\/res\.cloudinary\.com\//);
+  for (const url of urls.slice(1)) {
+    const parsed = new URL(url);
+    assert.equal(
+      `${parsed.origin}${parsed.pathname}`,
+      'https://api.cloudinary.com/v1_1/demo-cloud/raw/download',
+    );
+    assert.equal(parsed.searchParams.get('public_id'), PUBLIC_ID);
+    assert.equal(parsed.searchParams.get('type'), 'authenticated');
+    assert.ok(parsed.searchParams.get('signature'));
+    assert.ok(
+      Number(parsed.searchParams.get('expires_at')) > Date.now() / 1000,
+    );
+  }
+  assert.equal(warn.mock.callCount(), 1);
+});
+
 test('send: Cloudinary trả lỗi → 502 STORAGE_ERROR, không lộ URL', async () => {
   const realFetch = global.fetch;
   global.fetch = async () => new Response('denied', { status: 401 });

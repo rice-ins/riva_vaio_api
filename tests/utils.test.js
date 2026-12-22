@@ -58,3 +58,17 @@ test('phân trang: mặc định 10, tối đa 100', () => {
   assert.equal(parsePagination({ limit: '5000' }).limit, 100);
   assert.equal(parsePagination({ page: '-2', limit: 'x' }).page, 1);
 });
+
+test('CLIENT_ORIGIN: bỏ khoảng trắng và dấu / cuối, hỗ trợ nhiều địa chỉ', () => {
+  // eslint-disable-next-line global-require
+  const { parseOrigins } = require('../src/configs');
+  assert.deepEqual(
+    parseOrigins(' https://riva-vaio.vercel.app/ ,https://x.example// '),
+    ['https://riva-vaio.vercel.app', 'https://x.example'],
+  );
+  assert.deepEqual(parseOrigins('vaio.rivaglobal.vn/, http://localhost:3000'), [
+    'https://vaio.rivaglobal.vn',
+    'http://localhost:3000',
+  ]);
+  assert.equal(parseOrigins('https://a.app, *'), '*');
+});

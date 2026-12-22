@@ -72,7 +72,7 @@ Các dòng cảnh báo về `JWT_SECRET` / `SBD_SECRET` lúc chạy lệnh này 
 
 ## 5. Nối frontend trên Vercel
 
-1. Vercel → Project → Settings → Environment Variables: `REACT_APP_API_URL` = `https://<tên-service>.onrender.com` (không có `/api/v1`, không có `/` cuối).
+1. Vercel → Project → Settings → Environment Variables: `BACKEND_URL` = `https://<tên-service>.onrender.com` (không có `/api/v1`). Dùng `BACKEND_URL` thay cho `REACT_APP_API_URL` vì Vercel cảnh báo với biến có tiền tố `REACT_APP_`; frontend tự đổi sang khi build (xem `config-overrides.js` của repo frontend).
 2. Deploy lại frontend (biến này được đóng vào lúc build).
 3. Nếu bật captcha: thêm tên miền Vercel vào widget Turnstile trên Cloudflare.
 

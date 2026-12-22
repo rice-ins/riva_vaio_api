@@ -39,10 +39,19 @@ const parseTrustProxy = (value) => {
   return v;
 };
 
+// Trình duyệt gửi Origin dạng "https://ten-mien" (có giao thức, không có dấu /
+// cuối). Chuẩn hóa để ghi "https://x.vn/" hay "x.vn" trong CLIENT_ORIGIN vẫn
+// khớp; thiếu giao thức thì coi là https.
+const normalizeOrigin = (raw) => {
+  const origin = raw.trim().replace(/\/+$/, '');
+  if (!origin || origin === '*' || origin.includes('://')) return origin;
+  return `https://${origin}`;
+};
+
 const parseOrigins = (value) => {
   const list = (value || 'http://localhost:3000')
     .split(',')
-    .map((s) => s.trim())
+    .map(normalizeOrigin)
     .filter(Boolean);
   return list.includes('*') ? '*' : list;
 };
@@ -101,6 +110,7 @@ module.exports = {
   jwtExpiresIn: env.JWT_EXPIRES_IN || '12h',
   sbdSecret: secret('SBD_SECRET'),
   clientOrigins: parseOrigins(env.CLIENT_ORIGIN),
+  parseOrigins,
   uploadDir: path.resolve(env.UPLOAD_DIR || './uploads'),
   storage,
   captcha,
