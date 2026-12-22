@@ -39,6 +39,7 @@ Candidate {
   parentName, phone, email,
   round2Qualified: boolean,
   certificate: { fileName, size, uploadedAt } | null,
+  certificateStale: boolean,             // giấy đang lưu in thông tin cũ, cần tạo lại
   sbd2: string | null,                   // null khi chưa cấp hoặc không ở vòng 2
   createdAt, updatedAt
 }
@@ -112,12 +113,12 @@ Lỗi: `VALIDATION_ERROR` (400, kèm `errors: [{ field, message }]`), `NO_CHANGE
 
 | Method | Path | Ghi chú |
 | --- | --- | --- |
-| GET | `/admin/stats` | `{ candidates, round2Qualified, certificates, editRequests: { pending, approved, rejected } }` |
+| GET | `/admin/stats` | `{ candidates, round2Qualified, certificates, certificatesStale, editRequests: { pending, approved, rejected } }` |
 | GET | `/admin/debug/client-ip` | Chẩn đoán proxy: `{ ip, forwardedFor, trustProxy }`. `ip` là IP mà giới hạn tần suất và captcha dùng; phải trùng IP thật của người gọi, nếu không thì chỉnh `TRUST_PROXY` |
 | GET | `/admin/settings` | `Settings` |
 | PUT | `/admin/settings` | body: bất kỳ trường nào trong `sbdPrefix, lookupOpen, round1ResultPublished, certificateDownloadOpen` → `Settings`. Lỗi `SBD_PREFIX_LOCKED` (409) |
 | POST | `/admin/candidates/import?dryRun=true\|false` | multipart, field `file` (.xlsx). Xem dưới |
-| GET | `/admin/candidates` | query `search` (SBD vòng 1, SBD vòng 2, họ tên, trường, SĐT), `region`, `round2Qualified` (`true\|false`), `hasCertificate` (`true\|false`), `page`, `limit` → trang `Candidate` |
+| GET | `/admin/candidates` | query `search` (SBD vòng 1, SBD vòng 2, họ tên, trường, SĐT), `region`, `round2Qualified` (`true\|false`), `hasCertificate` (`true\|false`), `certificateStale` (`true\|false`), `page`, `limit` → trang `Candidate` |
 | GET | `/admin/candidates/export` | file .xlsx (cùng bộ lọc với danh sách) |
 | PATCH | `/admin/candidates/:id` | sửa các trường thông tin và `round2Qualified` → `Candidate`. Bật `round2Qualified` thì cấp luôn SBD vòng 2 |
 | DELETE | `/admin/candidates/:id` | 409 `CANDIDATE_QUALIFIED` nếu đang ở danh sách vào vòng 2 |
@@ -125,7 +126,7 @@ Lỗi: `VALIDATION_ERROR` (400, kèm `errors: [{ field, message }]`), `NO_CHANGE
 | GET | `/admin/edit-requests` | query `status`, `search` (SBD vòng 1, SBD vòng 2, họ tên), `page`, `limit` → trang `EditRequest` |
 | POST | `/admin/edit-requests/:id/approve` | ghi thông tin mới vào thí sinh → `{ request: EditRequest, candidate: Candidate }`. 409 `INVALID_STATUS` nếu đã xử lý |
 | POST | `/admin/edit-requests/:id/reject` | body `{ reason }` → `EditRequest`. 409 `INVALID_STATUS` nếu đã xử lý |
-| POST | `/admin/certificates` | multipart, field `files` (nhiều PDF, tên file = `<SBD vòng 1>.pdf`) → `{ matched: [{ fileName, sbd, fullName, replaced }], unmatched: [{ fileName, reason }] }` |
+| POST | `/admin/certificates` | multipart, field `files` (nhiều PDF, tên file = `<SBD vòng 1>.pdf`), field `printed` (không bắt buộc: JSON `{ "<SBD>": { fullName, grade, school } }`, thông tin đã in trên giấy) → `{ matched: [{ fileName, sbd, fullName, replaced }], unmatched: [{ fileName, reason }] }` |
 | GET | `/admin/certificates/:candidateId` | file PDF |
 | DELETE | `/admin/certificates/:candidateId` | |
 | POST | `/admin/handbook` | multipart, field `file` (PDF) → `Settings` |
@@ -209,6 +210,8 @@ Trước đây thí sinh phải đăng ký và được duyệt mới có SBD v�
 - `PATCH /admin/candidates/:id` nhận: `sbd, region, fullName, dob, grade, school, province, parentName, phone, email, round2Qualified` (ít nhất một trường).
 - `DELETE /admin/candidates/:id` → `{ id }` (xóa luôn file chứng chỉ). `DELETE /admin/certificates/:candidateId` → `Candidate` (404 `CERTIFICATE_NOT_FOUND` nếu chưa có file).
 - Upload chứng chỉ: tên file được chuẩn hóa như SBD (`t001.pdf`, ` T001 .PDF` đều khớp `T001`). `unmatched[].reason` là câu tiếng Việt để hiển thị. Hai file cùng SBD trong một request: file sau vào `unmatched`.
+- `certificateStale` bật khi thí sinh đã có giấy mà `fullName`, `grade` hoặc `school` đổi (admin sửa, duyệt yêu cầu chỉnh sửa, import vòng 1); tắt khi lưu giấy mới hoặc xóa giấy. Có gửi `printed` mà thông tin in khác thông tin hiện tại (thí sinh vừa bị sửa trong lúc tạo giấy) thì cờ vẫn bật. Thí sinh vẫn tải được giấy cũ khi cờ đang bật.
+- Giấy lưu từ trước khi có cờ này: lần khởi động đầu tiên, thí sinh được cập nhật sau khi lưu giấy (hơn 1 phút) thì được bật cờ.
 - `PUT /admin/settings`: `sbdPrefix` được trim và viết hoa trước khi kiểm tra; gửi lại đúng mã hiện tại sau khi đã khóa thì không lỗi. Các công tắc phải là boolean thật (`true` / `false`).
 
 ### Import Excel

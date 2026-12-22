@@ -77,7 +77,7 @@ const rejectEditRequest = async (req, res) =>
 
 // --- Chứng chỉ & sổ tay
 const uploadCertificates = async (req, res) =>
-  ok(res, await filesService.uploadCertificates(req.files));
+  ok(res, await filesService.uploadCertificates(req.files, req.body.printed));
 
 const downloadCertificate = async (req, res) =>
   sendStoredFile(

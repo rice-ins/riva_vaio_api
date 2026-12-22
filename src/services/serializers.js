@@ -22,6 +22,7 @@ const candidate = (doc) => ({
   round2Qualified: !!doc.round2Qualified,
   sbd2: sbd2Of(doc),
   certificate: fileInfo(doc.certificate),
+  certificateStale: !!doc.certificateStale,
   createdAt: doc.createdAt,
   updatedAt: doc.updatedAt,
 });

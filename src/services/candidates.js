@@ -29,6 +29,10 @@ const buildFilter = (query) => {
   if (hasCertificate !== undefined) {
     filter.certificate = hasCertificate ? { $ne: null } : null;
   }
+  const certificateStale = parseBool(query.certificateStale);
+  if (certificateStale !== undefined) {
+    filter.certificateStale = certificateStale ? true : { $ne: true };
+  }
   return filter;
 };
 
@@ -106,20 +110,30 @@ const remove = async (id) => {
 };
 
 const stats = async () => {
-  const [candidates, round2Qualified, certificates, byStatus] =
-    await Promise.all([
-      Candidate.countDocuments({}),
-      Candidate.countDocuments({ round2Qualified: true }),
-      Candidate.countDocuments({ certificate: { $ne: null } }),
-      EditRequest.aggregate([
-        { $group: { _id: '$status', count: { $sum: 1 } } },
-      ]),
-    ]);
+  const [
+    candidates,
+    round2Qualified,
+    certificates,
+    certificatesStale,
+    byStatus,
+  ] = await Promise.all([
+    Candidate.countDocuments({}),
+    Candidate.countDocuments({ round2Qualified: true }),
+    Candidate.countDocuments({ certificate: { $ne: null } }),
+    Candidate.countDocuments({ certificateStale: true }),
+    EditRequest.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
+  ]);
   const editRequests = { pending: 0, approved: 0, rejected: 0 };
   byStatus.forEach(({ _id, count }) => {
     editRequests[_id] = count;
   });
-  return { candidates, round2Qualified, certificates, editRequests };
+  return {
+    candidates,
+    round2Qualified,
+    certificates,
+    certificatesStale,
+    editRequests,
+  };
 };
 
 module.exports = {

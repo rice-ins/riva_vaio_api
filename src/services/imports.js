@@ -1,5 +1,5 @@
 const { Candidate } = require('../models');
-const { ROUND1_COLUMNS } = require('../constants');
+const { ROUND1_COLUMNS, CERTIFICATE_FIELDS } = require('../constants');
 const { createError } = require('../errors');
 const {
   readFirstSheet,
@@ -19,6 +19,25 @@ const bulkWriteInBatches = async (operations) => {
       ordered: false,
     });
   }
+};
+
+// SBD của các thí sinh đã có giấy mà file đổi thông tin in trên giấy.
+const sbdsWithStaleCertificate = async (items) => {
+  const bySbd = new Map(items.map((item) => [item.sbd, item]));
+  const docs = await Candidate.find(
+    { certificate: { $ne: null } },
+    ['sbd', ...CERTIFICATE_FIELDS].join(' '),
+  ).lean();
+  return new Set(
+    docs
+      .filter(({ sbd, ...doc }) => {
+        const item = bySbd.get(sbd);
+        return (
+          item && CERTIFICATE_FIELDS.some((f) => item[f] !== (doc[f] ?? ''))
+        );
+      })
+      .map((doc) => doc.sbd),
+  );
 };
 
 const existingSbds = async (sbds) => {
@@ -112,12 +131,16 @@ const importRound1 = async (buffer, { dryRun }) => {
     throw createError('IMPORT_HAS_ERRORS', undefined, { result });
   }
 
-  // Chỉ $set các trường thông tin: không đụng round2Qualified, chứng chỉ.
+  // Chỉ $set các trường thông tin: không đụng round2Qualified, file chứng chỉ.
+  const stale = await sbdsWithStaleCertificate(valid);
   await bulkWriteInBatches(
     valid.map(({ sbd, ...info }) => ({
       updateOne: {
         filter: { sbd },
-        update: { $set: info, $setOnInsert: { round2Qualified: false } },
+        update: {
+          $set: stale.has(sbd) ? { ...info, certificateStale: true } : info,
+          $setOnInsert: { round2Qualified: false },
+        },
         upsert: true,
       },
     })),

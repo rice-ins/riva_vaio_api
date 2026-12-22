@@ -5,10 +5,10 @@ const migrations = require('./services/migrations');
 
 const start = async () => {
   await db.connect(config.mongoUri);
-  const { migrated, issued } = await migrations.run();
-  if (migrated || issued) {
+  const { migrated, issued, stale } = await migrations.run();
+  if (migrated || issued || stale) {
     console.log(
-      `[vaio-api] đã chuyển ${migrated} đăng ký cũ, cấp bù ${issued} SBD vòng 2`,
+      `[vaio-api] đã chuyển ${migrated} đăng ký cũ, cấp bù ${issued} SBD vòng 2, ${stale} chứng chỉ cần tạo lại`,
     );
   }
   const server = app.listen(config.port, () => {

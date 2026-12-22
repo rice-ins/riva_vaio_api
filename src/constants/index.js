@@ -25,6 +25,9 @@ const INFO_FIELDS = [
   'email',
 ];
 
+// Thông tin in trên giấy chứng nhận: đổi thì giấy đang lưu phải tạo lại.
+const CERTIFICATE_FIELDS = ['fullName', 'grade', 'school'];
+
 // Cột của file danh sách vòng 1, đúng thứ tự trong docs/API.md.
 const ROUND1_COLUMNS = [
   { field: 'region', header: 'Khu vực' },
@@ -58,6 +61,7 @@ module.exports = {
   SEQ_COUNTER_ID,
   SBD_PREFIX_REGEX,
   INFO_FIELDS,
+  CERTIFICATE_FIELDS,
   ROUND1_COLUMNS,
   FILE_LIMITS,
   UPLOAD_SUBDIR,

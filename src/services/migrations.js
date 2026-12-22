@@ -1,5 +1,5 @@
-// Chuyển dữ liệu của luồng "đăng ký vòng 2" cũ sang luồng mới. Chạy lúc khởi
-// động server, mỗi đăng ký chỉ chuyển một lần (migratedAt).
+// Chuyển dữ liệu cũ sang luồng mới, chạy lúc khởi động server. Mỗi đăng ký vòng
+// 2 cũ chỉ chuyển một lần (migratedAt).
 const { Candidate, EditRequest, Registration } = require('../models');
 const { INFO_FIELDS } = require('../constants');
 const serialize = require('./serializers');
@@ -34,7 +34,38 @@ const migrateOne = async (registration) => {
   }
 };
 
+// Lưu giấy ghi updatedAt gần như cùng lúc với uploadedAt.
+const SAVE_MARGIN_MS = 60 * 1000;
+
+// Giấy lưu từ trước khi có cờ certificateStale: không biết đã sửa gì, nên thí
+// sinh được cập nhật sau khi lưu giấy thì coi là cần tạo lại (thà dư còn hơn
+// sót). Phải chạy trước các bước khác, vì chúng làm đổi updatedAt.
+const markOldCertificates = async () => {
+  const unknown = { certificateStale: { $exists: false } };
+  const { modifiedCount } = await Candidate.updateMany(
+    {
+      ...unknown,
+      certificate: { $ne: null },
+      $expr: {
+        $gt: [
+          '$updatedAt',
+          { $add: ['$certificate.uploadedAt', SAVE_MARGIN_MS] },
+        ],
+      },
+    },
+    { $set: { certificateStale: true } },
+    { timestamps: false },
+  );
+  await Candidate.updateMany(
+    unknown,
+    { $set: { certificateStale: false } },
+    { timestamps: false },
+  );
+  return modifiedCount;
+};
+
 const run = async () => {
+  const stale = await markOldCertificates();
   const registrations = await Registration.find({ migratedAt: null }).sort({
     createdAt: 1,
   });
@@ -53,7 +84,7 @@ const run = async () => {
   } catch (err) {
     if (err.errorCode !== 'SBD_PREFIX_REQUIRED') throw err;
   }
-  return { migrated: registrations.length, issued };
+  return { migrated: registrations.length, issued, stale };
 };
 
 module.exports = { run };

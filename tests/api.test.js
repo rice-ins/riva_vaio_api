@@ -818,6 +818,7 @@ test('admin: danh sách thí sinh, bộ lọc, thống kê', async () => {
     candidates: 12,
     round2Qualified: 9,
     certificates: 0,
+    certificatesStale: 0,
     editRequests: { pending: 1, approved: 1, rejected: 1 },
   });
 });
@@ -997,6 +998,112 @@ test('chứng chỉ: upload khớp / không khớp, thay file cũ', async () => 
   assert.equal(res.body.result.total, 8);
   res = await get('/admin/stats');
   assert.equal(res.body.result.certificates, 3);
+});
+
+test('chứng chỉ: sửa thông tin in trên giấy → đánh dấu cần tạo lại', async () => {
+  const stale = async () => {
+    const res = await get('/admin/candidates?certificateStale=true');
+    const stats = await get('/admin/stats');
+    assert.equal(stats.body.result.certificatesStale, res.body.result.total);
+    return res.body.result.items.map((c) => c.sbd);
+  };
+  const edit = async (sbd, body) => {
+    const { id } = await candidateOf(sbd);
+    const res = await patch(`/admin/candidates/${id}`).send(body);
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    return res.body.result;
+  };
+  const upload = (printed) => {
+    const req = post('/admin/certificates');
+    if (printed !== undefined) req.field('printed', printed);
+    return req.attach('files', pdf('bản mới của T001'), 'T001.pdf');
+  };
+  const t1 = await candidateOf('T001');
+  const t3 = await candidateOf('T003');
+  const t5 = await candidateOf('T005');
+  const printedOf = (c) => ({
+    fullName: c.fullName,
+    grade: c.grade,
+    school: c.school,
+  });
+
+  assert.deepEqual(await stale(), []);
+  // Trường không in trên giấy, hoặc thí sinh chưa có giấy: không đánh dấu.
+  assert.equal(
+    (await edit('T001', { phone: '0987654321' })).certificateStale,
+    false,
+  );
+  await edit('T003', { school: 'Trường khác' });
+  assert.deepEqual(await stale(), []);
+
+  const edited = await edit('T001', { school: 'Trường mới' });
+  assert.equal(edited.certificateStale, true);
+  assert.deepEqual(await stale(), ['T001']);
+
+  // Giấy in thông tin cũ (bị sửa trong lúc tạo) → vẫn cần tạo lại.
+  await upload(JSON.stringify({ T001: printedOf(t1) }));
+  assert.deepEqual(await stale(), ['T001']);
+  await upload(JSON.stringify({ T001: printedOf(edited) }));
+  assert.deepEqual(await stale(), []);
+  assert.equal((await candidateOf('T001')).certificate.fileName, 'T001.pdf');
+
+  const before1 = filesIn('certificates').length;
+  assertError(await upload('{hỏng'), 400, 'VALIDATION_ERROR');
+  assertError(await upload('{"T001":1}'), 400, 'VALIDATION_ERROR');
+  assert.equal(filesIn('certificates').length, before1);
+
+  // Giấy tải tay, không biết in gì → coi là đúng.
+  await edit('T001', { fullName: 'Tên Mới' });
+  assert.deepEqual(await stale(), ['T001']);
+  await upload();
+  assert.deepEqual(await stale(), []);
+
+  // Import vòng 1: chỉ thí sinh có giấy và thực sự đổi mới bị đánh dấu.
+  const same = candidateRow(2);
+  const changed = candidateRow(5);
+  changed[2] = 'Tên Từ Excel';
+  const noFile = candidateRow(3);
+  const res = await importFile('/admin/candidates/import', [
+    ROUND1_HEADER,
+    same,
+    changed,
+    noFile,
+  ]);
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.ok((await stale()).includes('T005'));
+  assert.ok(!(await stale()).includes('T003'));
+
+  // Duyệt yêu cầu chỉnh sửa cũng đánh dấu.
+  await setSettings({ lookupOpen: true });
+  await pub('/edit-requests', { sbd: 'T001', fullName: 'Tên Xin Sửa' });
+  const { id } = await requestOf('T001');
+  const approved = await post(`/admin/edit-requests/${id}/approve`);
+  assert.equal(approved.body.result.candidate.certificateStale, true);
+
+  // Dữ liệu cũ chưa có cờ: so thời điểm sửa với thời điểm lưu giấy.
+  const at = new Date('2026-12-01T00:00:00Z');
+  const later = (ms) => new Date(at.getTime() + ms);
+  const old = async (sbd, updatedAt) =>
+    Candidate.collection.updateOne(
+      { sbd },
+      {
+        $set: { updatedAt, 'certificate.uploadedAt': at },
+        $unset: { certificateStale: '' },
+      },
+    );
+  await old('T001', later(20));
+  await old('T005', later(3600 * 1000));
+  assert.equal((await migrations.run()).stale, 1);
+  assert.ok((await stale()).includes('T005'));
+  assert.ok(!(await stale()).includes('T001'));
+  const kept = await Candidate.findOne({ sbd: 'T005' });
+  assert.deepEqual(kept.updatedAt, later(3600 * 1000));
+
+  // Trả lại dữ liệu ban đầu cho các test sau.
+  await edit('T001', { ...printedOf(t1), phone: t1.phone });
+  await edit('T003', printedOf(t3));
+  await edit('T005', printedOf(t5));
+  await Candidate.updateMany({}, { $set: { certificateStale: false } });
 });
 
 test('chứng chỉ: tải công khai phụ thuộc công tắc', async () => {
@@ -1187,7 +1294,11 @@ test('chuyển dữ liệu đăng ký cũ: giữ SBD đã cấp, chờ duyệt �
     },
   ]);
 
-  assert.deepEqual(await migrations.run(), { migrated: 3, issued: 3 });
+  assert.deepEqual(await migrations.run(), {
+    migrated: 3,
+    issued: 3,
+    stale: 0,
+  });
   const m1 = await candidateOf('M001');
   assert.equal(m1.sbd2, buildSbd2(SECRET, 'VA', 500));
   assert.equal(m1.fullName, 'Tên Đã Duyệt');
@@ -1200,7 +1311,11 @@ test('chuyển dữ liệu đăng ký cũ: giữ SBD đã cấp, chờ duyệt �
   assert.match((await candidateOf('M004')).sbd2, /^VA\d{6}$/);
 
   // Chạy lại (khởi động lại server) không làm gì thêm.
-  assert.deepEqual(await migrations.run(), { migrated: 0, issued: 0 });
+  assert.deepEqual(await migrations.run(), {
+    migrated: 0,
+    issued: 0,
+    stale: 0,
+  });
   assert.equal((await candidateOf('M002')).sbd2, m2.sbd2);
 });
 
