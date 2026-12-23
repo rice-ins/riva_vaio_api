@@ -441,7 +441,79 @@ test('import vòng 2: dry run, lỗi SBD lạ, ghi thật thì cấp luôn SBD v
   assert.equal((await Counter.findById('registrationSeq')).value, 8);
 });
 
-test('admin: mã SBD bị khóa sau khi cấp SBD đầu tiên', async () => {
+test('admin: đổi mã SBD khi chưa công bố → cấp lại mọi SBD vòng 2', async () => {
+  const issued = () =>
+    Candidate.find({ sbd2: { $ne: null } })
+      .sort({ sbd: 1 })
+      .lean();
+  const initial = await issued();
+
+  const settings = await setSettings({ sbdPrefix: 'VAIO' });
+  assert.equal(settings.sbdPrefix, 'VAIO');
+  assert.equal(settings.sbdPrefixLocked, false);
+  assert.equal(settings.sbd2Issued, true);
+  let docs = await issued();
+  assert.deepEqual(
+    docs.map((doc) => doc.sbd),
+    initial.map((doc) => doc.sbd),
+  );
+  docs.forEach((doc) => {
+    assert.match(doc.sbd2, /^VAIO[1-9]\d{5}$/);
+    assert.equal(doc.sbd2, buildSbd2(SECRET, 'VAIO', doc.seq));
+  });
+
+  // Nhập danh sách đúng lúc đổi mã: không sót số mang mã cũ.
+  const [, imported] = await Promise.all([
+    setSettings({ sbdPrefix: 'VA' }),
+    importFile('/admin/round2/import', [['SBD'], ['T001'], ['T002']]),
+  ]);
+  assert.equal(imported.status, 200);
+  docs = await issued();
+  assert.equal(docs.length, initial.length);
+  docs.forEach((doc) => assert.match(doc.sbd2, /^VA[1-9]\d{5}$/));
+
+  // Trả về trạng thái ban đầu cho các test sau.
+  await Candidate.updateMany({}, { $set: { seq: null, sbd2: null } });
+  await Candidate.bulkWrite(
+    initial.map(({ _id, seq, sbd2 }) => ({
+      updateOne: { filter: { _id }, update: { $set: { seq, sbd2 } } },
+    })),
+  );
+});
+
+test('SBD vòng 2: bản cũ có số 0 ngay sau mã → chỉ cấp lại khi chưa công bố', async () => {
+  const t001 = await candidateOf('T001');
+  const zeroSeq = 123456; // 'VA' → VA074403 (xem feistel.test.js)
+  const zero = buildSbd2(SECRET, 'VA', zeroSeq);
+  assert.equal(zero, 'VA074403');
+  const old = await Candidate.findById(t001.id).lean();
+  const others = () =>
+    Candidate.find({ _id: { $ne: t001.id }, sbd2: { $ne: null } })
+      .sort({ sbd: 1 })
+      .distinct('sbd2');
+  const initial = await others();
+  await Candidate.updateOne(
+    { _id: t001.id },
+    { $set: { seq: zeroSeq, sbd2: zero } },
+  );
+
+  await setSettings({ round1ResultPublished: true });
+  await migrations.run();
+  assert.equal((await Candidate.findById(t001.id)).sbd2, zero);
+
+  await setSettings({ round1ResultPublished: false });
+  await migrations.run();
+  assert.match((await Candidate.findById(t001.id)).sbd2, /^VA[1-9]\d{5}$/);
+  assert.deepEqual(await others(), initial); // số khác giữ nguyên
+
+  await Candidate.updateOne(
+    { _id: t001.id },
+    { $set: { seq: old.seq, sbd2: old.sbd2 } },
+  );
+});
+
+test('admin: mã SBD bị khóa khi đã cấp SBD và đang công bố', async () => {
+  await setSettings({ round1ResultPublished: true });
   const res = await put('/admin/settings').send({ sbdPrefix: 'ZZ' });
   assertError(res, 409, 'SBD_PREFIX_LOCKED');
   // Gửi lại đúng mã cũ kèm trường khác thì không lỗi.
@@ -451,6 +523,7 @@ test('admin: mã SBD bị khóa sau khi cấp SBD đầu tiên', async () => {
   });
   assert.equal(settings.sbdPrefix, 'VA');
   assert.equal(settings.sbdPrefixLocked, true);
+  await setSettings({ round1ResultPublished: false });
 });
 
 test('import vòng 2 song song: SBD không trùng, không bị thay', async () => {

@@ -37,9 +37,9 @@ Backend kỳ thi VAIO. Node 24, CommonJS, Express 5, Mongoose 9 (MongoDB standal
 
 ## Những chỗ dễ sai
 
-- **Cấp SBD vòng 2** (`services/round2.js` → `issueMissingSbd2`): giữ một dải `seq` bằng một `$inc` nguyên tử rồi ghi với điều kiện `sbd2: null`, nên gọi lại hay chạy song song đều an toàn. Mọi chỗ bật `round2Qualified` phải gọi `requirePrefix` trước và hàm này sau. Không bao giờ xóa `seq` / `sbd2` của thí sinh. Unique index là chốt chặn cuối.
+- **Cấp SBD vòng 2** (`services/round2.js` → `issueMissingSbd2`): giữ một dải `seq` bằng một `$inc` nguyên tử rồi ghi với điều kiện `sbd2: null`, nên gọi lại hay chạy song song đều an toàn. Mọi chỗ bật `round2Qualified` phải gọi `requirePrefix` trước và hàm này sau. Bỏ qua `seq` cho ra 6 chữ số bắt đầu bằng 0 (tránh `O` đứng cạnh `0`). Chỉ `reissueSbd2` được thu lại `seq` / `sbd2`, và chỉ khi chưa công bố kết quả. Unique index là chốt chặn cuối.
 - **Chứng chỉ cần tạo lại** (`certificateStale`): hook `save` của `Candidate` tự bật khi đổi trường trong `CERTIFICATE_FIELDS`. Lệnh ghi thẳng (`updateOne`, `bulkWrite`) không qua hook nên phải tự đặt cờ, như import vòng 1 và lưu giấy.
 - **Feistel** (`utils/feistel.js`) là bản chuyển của `certification/ma_chung_chi.py`; `tests/feistel.test.js` có vector đối chiếu với bản Python. Sửa thuật toán hoặc đổi `SBD_SECRET` sẽ làm sai mọi SBD vòng 2 đã cấp.
-- **Mã SBD**: `Setting.sbdPrefixLocked` được bật nguyên tử ngay trước khi cấp SBD đầu tiên (`services/round2.js`); đổi mã dùng điều kiện `sbdPrefixLocked ≠ true` trong chính lệnh ghi.
+- **Mã SBD**: khóa khi đã cấp SBD và đang bật `round1ResultPublished` (điều kiện nằm trong chính lệnh ghi). Đổi mã lúc chưa công bố thì mọi SBD vòng 2 được cấp lại; `issueMissingSbd2` đọc lại mã sau khi ghi để không sót số mang mã cũ.
 - Test tích hợp (`tests/api.test.js`) chạy tuần tự trên một DB dùng chung, test sau phụ thuộc trạng thái của test trước.
 - Không tạo / sửa file `.env*` nào ngoài `.env.example`.

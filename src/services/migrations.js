@@ -1,7 +1,7 @@
 // Chuyển dữ liệu cũ sang luồng mới, chạy lúc khởi động server. Mỗi đăng ký vòng
 // 2 cũ chỉ chuyển một lần (migratedAt).
-const { Candidate, EditRequest, Registration } = require('../models');
-const { INFO_FIELDS } = require('../constants');
+const { Candidate, EditRequest, Registration, Setting } = require('../models');
+const { INFO_FIELDS, SETTINGS_ID } = require('../constants');
 const serialize = require('./serializers');
 const round2Service = require('./round2');
 
@@ -77,10 +77,18 @@ const run = async () => {
     );
   }
 
-  // Thí sinh vào vòng 2 từ trước mà chưa có SBD. Chưa đặt mã thì để lúc đặt mã.
+  // Thí sinh vào vòng 2 từ trước mà chưa có SBD. Chưa công bố kết quả thì cấp lại
+  // cả SBD có 6 chữ số bắt đầu bằng 0 (cấp từ bản cũ). Chưa đặt mã thì để lúc
+  // đặt mã.
   let issued = 0;
   try {
-    issued = await round2Service.issueMissingSbd2();
+    const published = await Setting.exists({
+      _id: SETTINGS_ID,
+      round1ResultPublished: true,
+    });
+    issued = published
+      ? await round2Service.issueMissingSbd2()
+      : await round2Service.reissueSbd2();
   } catch (err) {
     if (err.errorCode !== 'SBD_PREFIX_REQUIRED') throw err;
   }
