@@ -26,12 +26,17 @@ const getDoc = async () => {
 const hasIssuedSbd2 = async () =>
   !!(await Candidate.exists({ sbd2: { $type: 'string' } }));
 
-const toSettings = async (doc) => ({
-  sbdPrefix: doc.sbdPrefix,
-  sbdPrefixLocked: doc.sbdPrefixLocked || (await hasIssuedSbd2()),
-  ...Object.fromEntries(SWITCHES.map((key) => [key, !!doc[key]])),
-  handbook: serialize.fileInfo(doc.handbook),
-});
+// Mã chỉ khóa khi đã cấp SBD VÀ đang công bố kết quả (thí sinh thấy được SBD).
+const toSettings = async (doc) => {
+  const sbd2Issued = await hasIssuedSbd2();
+  return {
+    sbdPrefix: doc.sbdPrefix,
+    sbdPrefixLocked: sbd2Issued && !!doc.round1ResultPublished,
+    sbd2Issued,
+    ...Object.fromEntries(SWITCHES.map((key) => [key, !!doc[key]])),
+    handbook: serialize.fileInfo(doc.handbook),
+  };
+};
 
 const toPublicConfig = (doc) => ({
   ...Object.fromEntries(SWITCHES.map((key) => [key, !!doc[key]])),
@@ -52,16 +57,16 @@ const update = async (body) => {
   });
 
   if (body.sbdPrefix !== undefined && body.sbdPrefix !== doc.sbdPrefix) {
-    if (await hasIssuedSbd2()) throw createError('SBD_PREFIX_LOCKED');
-    // Điều kiện sbdPrefixLocked ≠ true nằm ngay trong lệnh ghi nên không thể
-    // đổi mã chen vào giữa lúc đang cấp SBD (xem services/round2.js).
-    const result = await Setting.updateOne(
-      { _id: SETTINGS_ID, sbdPrefixLocked: { $ne: true } },
-      { $set: { ...set, sbdPrefix: body.sbdPrefix } },
-    );
+    // Điều kiện chưa công bố nằm ngay trong lệnh ghi nên không đổi được mã khi
+    // người khác vừa bật công bố.
+    const filter = { _id: SETTINGS_ID };
+    if (await hasIssuedSbd2()) filter.round1ResultPublished = { $ne: true };
+    const result = await Setting.updateOne(filter, {
+      $set: { ...set, sbdPrefix: body.sbdPrefix },
+    });
     if (!result.matchedCount) throw createError('SBD_PREFIX_LOCKED');
-    // Thí sinh đã vào vòng 2 từ khi chưa có mã thì được cấp SBD ngay.
-    await round2Service.issueMissingSbd2();
+    // Mọi SBD đã cấp được thay theo mã mới; ai chưa có thì được cấp luôn.
+    await round2Service.reissueSbd2();
   } else if (Object.keys(set).length) {
     await Setting.updateOne({ _id: SETTINGS_ID }, { $set: set });
   }

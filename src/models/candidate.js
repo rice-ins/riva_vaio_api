@@ -18,8 +18,9 @@ const candidateSchema = new mongoose.Schema(
     phone: text,
     email: text,
     round2Qualified: { type: Boolean, default: false, index: true },
-    // Cấp một lần khi được vào vòng 2 (services/round2.js), không đổi, không
-    // thu hồi: bị bỏ khỏi vòng 2 rồi vào lại thì vẫn là số cũ.
+    // Cấp khi được vào vòng 2 (services/round2.js), không thu hồi: bị bỏ khỏi
+    // vòng 2 rồi vào lại thì vẫn là số cũ. Chỉ đổi khi admin đổi mã SBD lúc
+    // chưa công bố kết quả.
     seq: { type: Number, default: null },
     sbd2: { type: String, default: null },
     certificate: { type: fileInfoSchema, default: null },

@@ -8,7 +8,7 @@ const start = async () => {
   const { migrated, issued, stale } = await migrations.run();
   if (migrated || issued || stale) {
     console.log(
-      `[vaio-api] đã chuyển ${migrated} đăng ký cũ, cấp bù ${issued} SBD vòng 2, ${stale} chứng chỉ cần tạo lại`,
+      `[vaio-api] đã chuyển ${migrated} đăng ký cũ, cấp ${issued} SBD vòng 2, ${stale} chứng chỉ cần tạo lại`,
     );
   }
   const server = app.listen(config.port, () => {

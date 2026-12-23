@@ -62,7 +62,7 @@ Lần chạy `npm test` đầu tiên sẽ tải bản MongoDB dùng cho test (c�
 3. Admin bật các công tắc trong phần cài đặt: mở tra cứu, công bố kết quả vòng 1, mở tải chứng chỉ.
 4. Thí sinh tra cứu bằng SBD vòng 1; thí sinh đạt thấy luôn SBD vòng 2.
 5. Thông tin sai thì thí sinh gửi **yêu cầu chỉnh sửa** từ trang tra cứu; admin duyệt (thông tin mới được ghi vào hồ sơ) hoặc từ chối kèm lý do.
-6. Sau khi cấp SBD vòng 2 đầu tiên, mã SBD bị khóa.
+6. Mã SBD đổi được khi chưa công bố kết quả (mọi SBD vòng 2 được cấp lại); đang công bố thì bị khóa.
 
 API công khai chỉ cần SBD vòng 1 nên không bao giờ trả số điện thoại / email đầy đủ (chỉ bản che).
 

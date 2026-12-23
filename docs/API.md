@@ -23,9 +23,9 @@ Hợp đồng giữa `vaio-api` (Express + MongoDB) và `vaio_landing_page` (Rea
 
 ### SBD vòng 2
 
-`<sbdPrefix>` + 6 chữ số. `sbdPrefix` do admin nhập (`^[A-Z0-9]{1,6}$`). `seq` tăng dần từ 1 theo thứ tự cấp; 6 chữ số = hoán vị Feistel của `seq` trên miền 000001–999999 (8 vòng, HMAC-SHA256, hai nửa 3 chữ số, cycle-walking để bỏ số 0), khóa = `HMAC-SHA256(SBD_SECRET, "sbd-v2:" + sbdPrefix)`. `SBD_SECRET` là biến môi trường. Sau khi cấp SBD đầu tiên, `sbdPrefix` bị khóa (đổi → 409).
+`<sbdPrefix>` + 6 chữ số. `sbdPrefix` do admin nhập (`^[A-Z0-9]{1,6}$`). `seq` tăng dần từ 1 theo thứ tự cấp; 6 chữ số = hoán vị Feistel của `seq` trên miền 000001–999999 (8 vòng, HMAC-SHA256, hai nửa 3 chữ số, cycle-walking để bỏ số 0), khóa = `HMAC-SHA256(SBD_SECRET, "sbd-v2:" + sbdPrefix)`. `SBD_SECRET` là biến môi trường. `seq` cho ra 6 chữ số bắt đầu bằng 0 bị bỏ qua, nên số 0 không bao giờ đứng ngay sau mã. Đổi `sbdPrefix` khi chưa công bố kết quả thì mọi SBD vòng 2 đã cấp được thay bằng số mới; đã cấp SBD và đang công bố (`round1ResultPublished`) thì bị khóa (đổi → 409).
 
-SBD được cấp ngay khi thí sinh được vào vòng 2 (import danh sách vòng 2, hoặc `PATCH` `round2Qualified = true`). Chưa đặt mã → 400 `SBD_PREFIX_REQUIRED`, kể cả khi `dryRun`. SBD đã cấp không đổi, không thu hồi: thí sinh bị bỏ khỏi vòng 2 thì SBD được giấu (`sbd2 = null`), vào lại thì hiện đúng số cũ.
+SBD được cấp ngay khi thí sinh được vào vòng 2 (import danh sách vòng 2, hoặc `PATCH` `round2Qualified = true`). Chưa đặt mã → 400 `SBD_PREFIX_REQUIRED`, kể cả khi `dryRun`. Ngoài việc đổi mã, SBD đã cấp không đổi, không thu hồi: thí sinh bị bỏ khỏi vòng 2 thì SBD được giấu (`sbd2 = null`), vào lại thì hiện đúng số cũ.
 
 ### Dữ liệu cá nhân
 
@@ -57,7 +57,8 @@ EditRequest {
 
 Settings {
   sbdPrefix: string,                // '' khi chưa đặt
-  sbdPrefixLocked: boolean,         // true khi đã cấp ít nhất một SBD vòng 2
+  sbdPrefixLocked: boolean,         // true khi đã cấp SBD vòng 2 và đang công bố kết quả
+  sbd2Issued: boolean,              // đã cấp ít nhất một SBD vòng 2
   lookupOpen: boolean,
   round1ResultPublished: boolean,
   certificateDownloadOpen: boolean,

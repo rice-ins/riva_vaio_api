@@ -7,9 +7,6 @@ const settingSchema = new mongoose.Schema(
   {
     _id: { type: String, default: SETTINGS_ID },
     sbdPrefix: { type: String, default: '' },
-    // Bật (nguyên tử) ngay trước khi cấp SBD vòng 2 đầu tiên; từ đó không
-    // đổi được sbdPrefix.
-    sbdPrefixLocked: { type: Boolean, default: false },
     lookupOpen: { type: Boolean, default: false },
     round1ResultPublished: { type: Boolean, default: false },
     certificateDownloadOpen: { type: Boolean, default: false },

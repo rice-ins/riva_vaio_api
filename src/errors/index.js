@@ -25,7 +25,7 @@ const ERRORS = {
     'Thí sinh đã gửi yêu cầu chỉnh sửa và đang chờ Ban Tổ chức xử lý',
   ],
   INVALID_STATUS: [409, 'Yêu cầu này đã được xử lý'],
-  SBD_PREFIX_LOCKED: [409, 'Đã cấp SBD vòng 2 nên không thể đổi mã SBD'],
+  SBD_PREFIX_LOCKED: [409, 'Đang công bố kết quả nên không thể đổi mã SBD'],
   SBD_EXISTS: [409, 'SBD đã tồn tại'],
   SBD_EXHAUSTED: [409, 'Đã cấp hết 999.999 SBD vòng 2'],
   CANDIDATE_QUALIFIED: [
