@@ -1,6 +1,6 @@
 # vaio-api
 
-Backend cho website kỳ thi VAIO: tra cứu kết quả vòng 1, tải chứng chỉ, đăng ký thi vòng 2, cấp SBD vòng 2 và trang quản trị. Express + MongoDB (Mongoose). Frontend nằm ở repo `vaio_landing_page`.
+Backend cho website kỳ thi VAIO: tra cứu kết quả vòng 1, tải chứng chỉ, cấp SBD vòng 2, nhận yêu cầu chỉnh sửa thông tin và trang quản trị. Express + MongoDB (Mongoose). Frontend nằm ở repo `vaio_landing_page`.
 
 Hợp đồng API đầy đủ: [`docs/API.md`](docs/API.md).
 
@@ -35,7 +35,7 @@ Mô tả chi tiết trong [`.env.example`](.env.example).
 | `STORAGE_DRIVER` | `local` | `local` (đĩa của server) hoặc `cloudinary` |
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | | Bắt buộc khi `STORAGE_DRIVER=cloudinary` |
 | `CLOUDINARY_FOLDER` | `vaio` | Thư mục gốc trên Cloudinary; đặt khác nhau cho dev / production |
-| `CAPTCHA_ENABLED` | `false` | Bật captcha Cloudflare Turnstile cho tra cứu và bước nhập SBD khi đăng ký |
+| `CAPTCHA_ENABLED` | `false` | Bật captcha Cloudflare Turnstile cho tra cứu |
 | `CAPTCHA_SITE_KEY`, `CAPTCHA_SECRET_KEY` | | Bắt buộc khi `CAPTCHA_ENABLED=true`. Lấy ở Cloudflare → Turnstile, nhớ thêm tên miền của trang |
 | `TRUST_PROXY` | `false` | Đặt `1` khi chạy sau nginx để rate limit lấy đúng IP |
 | `RATE_LIMIT_*` | xem `.env.example` | POST công khai 30/phút/IP, GET công khai 120/phút/IP, đăng nhập 10/15 phút/IP |
@@ -58,10 +58,10 @@ Lần chạy `npm test` đầu tiên sẽ tải bản MongoDB dùng cho test (c�
 ## Luồng nghiệp vụ
 
 1. Admin đăng nhập, upload **danh sách thí sinh vòng 1** (Excel, upsert theo SBD).
-2. Admin upload **danh sách vào vòng 2** (Excel, cột `SBD`), upload **chứng chỉ** (`<SBD>.pdf`) và **sổ tay** (PDF).
-3. Admin bật các công tắc trong phần cài đặt: mở tra cứu, công bố kết quả vòng 1, mở tải chứng chỉ, mở đăng ký; và đặt **mã SBD vòng 2** (1–6 ký tự).
-4. Thí sinh tra cứu bằng SBD vòng 1; thí sinh đạt thì đăng ký vòng 2 (sửa thông tin nếu sai). Đăng ký ở trạng thái `pending`.
-5. Admin duyệt → hệ thống cấp **SBD vòng 2** = mã + 6 chữ số (hoán vị Feistel của số thứ tự duyệt, nên không lộ thứ tự và không đoán được SBD khác). Hoặc từ chối kèm lý do; thí sinh bị từ chối được gửi lại.
+2. Admin đặt **mã SBD vòng 2** (1–6 ký tự) rồi upload **danh sách vào vòng 2** (Excel, cột `SBD`): hệ thống cấp luôn **SBD vòng 2** = mã + 6 chữ số (hoán vị Feistel của số thứ tự cấp, nên không lộ thứ tự và không đoán được SBD khác). Admin upload **chứng chỉ** (`<SBD>.pdf`) và **sổ tay** (PDF).
+3. Admin bật các công tắc trong phần cài đặt: mở tra cứu, công bố kết quả vòng 1, mở tải chứng chỉ.
+4. Thí sinh tra cứu bằng SBD vòng 1; thí sinh đạt thấy luôn SBD vòng 2.
+5. Thông tin sai thì thí sinh gửi **yêu cầu chỉnh sửa** từ trang tra cứu; admin duyệt (thông tin mới được ghi vào hồ sơ) hoặc từ chối kèm lý do.
 6. Sau khi cấp SBD vòng 2 đầu tiên, mã SBD bị khóa.
 
 API công khai chỉ cần SBD vòng 1 nên không bao giờ trả số điện thoại / email đầy đủ (chỉ bản che).

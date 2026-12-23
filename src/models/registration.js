@@ -1,10 +1,9 @@
 const mongoose = require('mongoose');
-const { REGISTRATION_STATUS } = require('../constants');
 
 const text = { type: String, default: '', trim: true };
 
-// Đăng ký thi vòng 2: mỗi thí sinh tối đa một bản ghi (gửi lại sau khi bị
-// từ chối là cập nhật chính bản ghi đó).
+// CHỈ CÒN ĐỂ CHUYỂN DỮ LIỆU CŨ (services/migrations.js). Trước đây thí sinh phải
+// đăng ký và được duyệt mới có SBD vòng 2; giờ SBD nằm ở Candidate.
 const registrationSchema = new mongoose.Schema(
   {
     candidate: {
@@ -25,8 +24,8 @@ const registrationSchema = new mongoose.Schema(
     email: text,
     status: {
       type: String,
-      enum: Object.values(REGISTRATION_STATUS),
-      default: REGISTRATION_STATUS.PENDING,
+      enum: ['pending', 'approved', 'rejected'],
+      default: 'pending',
       index: true,
     },
     rejectReason: { type: String, default: null },
@@ -40,6 +39,7 @@ const registrationSchema = new mongoose.Schema(
       default: null,
     },
     approvedByEmail: { type: String, default: null },
+    migratedAt: { type: Date, default: null },
   },
   { timestamps: true },
 );

@@ -1,16 +1,13 @@
 const mongoose = require('mongoose');
-const { Candidate, Registration } = require('../models');
-const {
-  ROUND1_COLUMNS,
-  REGISTRATION_STATUS_LABEL,
-  UPLOAD_SUBDIR,
-} = require('../constants');
+const { Candidate, EditRequest } = require('../models');
+const { ROUND1_COLUMNS, UPLOAD_SUBDIR } = require('../constants');
 const { createError } = require('../errors');
 const { containsRegex, parseBool } = require('../utils/query');
 const { normalizeSbd } = require('../utils/sbd');
 const { ymdToDmy } = require('../utils/date');
 const { buildWorkbookBuffer } = require('../utils/excel');
 const storage = require('../utils/storage');
+const round2Service = require('./round2');
 const serialize = require('./serializers');
 
 const buildFilter = (query) => {
@@ -19,6 +16,7 @@ const buildFilter = (query) => {
   if (search) {
     filter.$or = [
       { sbd: search },
+      { sbd2: search },
       { fullName: search },
       { school: search },
       { phone: search },
@@ -31,21 +29,11 @@ const buildFilter = (query) => {
   if (hasCertificate !== undefined) {
     filter.certificate = hasCertificate ? { $ne: null } : null;
   }
+  const certificateStale = parseBool(query.certificateStale);
+  if (certificateStale !== undefined) {
+    filter.certificateStale = certificateStale ? true : { $ne: true };
+  }
   return filter;
-};
-
-// candidateId (chuỗi) → document Registration
-const registrationsByCandidate = async (candidates) => {
-  const registrations = await Registration.find(
-    { candidate: { $in: candidates.map((c) => c._id) } },
-    { candidate: 1, status: 1, sbd2: 1 },
-  ).lean();
-  return new Map(registrations.map((r) => [String(r.candidate), r]));
-};
-
-const withRegistrations = async (candidates) => {
-  const map = await registrationsByCandidate(candidates);
-  return candidates.map((c) => serialize.candidate(c, map.get(String(c._id))));
 };
 
 const list = async (query, { page, limit, skip }) => {
@@ -54,17 +42,16 @@ const list = async (query, { page, limit, skip }) => {
     Candidate.find(filter).sort({ sbd: 1 }).skip(skip).limit(limit).lean(),
     Candidate.countDocuments(filter),
   ]);
-  return { items: await withRegistrations(docs), total, page, limit };
+  return { items: docs.map(serialize.candidate), total, page, limit };
 };
 
 const exportXlsx = async (query) => {
   const docs = await Candidate.find(buildFilter(query)).sort({ sbd: 1 }).lean();
-  const items = await withRegistrations(docs);
+  const items = docs.map(serialize.candidate);
   const columns = [
     ...ROUND1_COLUMNS.map(({ header }) => ({ header, width: 20 })),
     { header: 'Vào vòng 2' },
     { header: 'Chứng chỉ' },
-    { header: 'Trạng thái đăng ký' },
     { header: 'SBD vòng 2' },
   ];
   const rows = items.map((item) => [
@@ -73,10 +60,7 @@ const exportXlsx = async (query) => {
     ),
     item.round2Qualified ? 'Có' : 'Không',
     item.certificate ? 'Có' : 'Chưa có',
-    item.registration
-      ? REGISTRATION_STATUS_LABEL[item.registration.status]
-      : '',
-    item.registration?.sbd2 || '',
+    item.sbd2 || '',
   ]);
   return buildWorkbookBuffer('Thí sinh', columns, rows);
 };
@@ -90,19 +74,18 @@ const findById = async (id) => {
 
 const update = async (id, body) => {
   const doc = await findById(id);
-  const registration = await Registration.findOne({ candidate: doc._id });
   const changes = { ...body };
 
   if (changes.sbd !== undefined) {
     changes.sbd = normalizeSbd(changes.sbd);
     if (changes.sbd !== doc.sbd) {
-      // SBD vòng 1 đã được ghi vào đăng ký → không cho đổi nữa.
-      if (registration) throw createError('CANDIDATE_HAS_REGISTRATION');
       if (await Candidate.exists({ sbd: changes.sbd })) {
         throw createError('SBD_EXISTS');
       }
     }
   }
+  const needsSbd2 = changes.round2Qualified === true && !doc.sbd2;
+  if (needsSbd2) await round2Service.requirePrefix();
   doc.set(changes);
   try {
     await doc.save();
@@ -110,19 +93,16 @@ const update = async (id, body) => {
     if (err.code === 11000) throw createError('SBD_EXISTS');
     throw err;
   }
-  return serialize.candidate(doc, registration);
+  if (!needsSbd2) return serialize.candidate(doc);
+  await round2Service.issueMissingSbd2();
+  return serialize.candidate(await findById(id));
 };
-
-// Candidate kèm tóm tắt đăng ký (như trong danh sách admin).
-const toCandidate = async (doc) =>
-  serialize.candidate(doc, await Registration.findOne({ candidate: doc._id }));
 
 const remove = async (id) => {
   const doc = await findById(id);
-  if (await Registration.exists({ candidate: doc._id })) {
-    throw createError('CANDIDATE_HAS_REGISTRATION');
-  }
+  if (doc.round2Qualified) throw createError('CANDIDATE_QUALIFIED');
   await doc.deleteOne();
+  await EditRequest.deleteMany({ candidate: doc._id });
   if (doc.certificate) {
     await storage.remove(UPLOAD_SUBDIR.CERTIFICATES, doc.certificate);
   }
@@ -130,27 +110,36 @@ const remove = async (id) => {
 };
 
 const stats = async () => {
-  const [candidates, round2Qualified, certificates, byStatus] =
-    await Promise.all([
-      Candidate.countDocuments({}),
-      Candidate.countDocuments({ round2Qualified: true }),
-      Candidate.countDocuments({ certificate: { $ne: null } }),
-      Registration.aggregate([
-        { $group: { _id: '$status', count: { $sum: 1 } } },
-      ]),
-    ]);
-  const registrations = { pending: 0, approved: 0, rejected: 0 };
+  const [
+    candidates,
+    round2Qualified,
+    certificates,
+    certificatesStale,
+    byStatus,
+  ] = await Promise.all([
+    Candidate.countDocuments({}),
+    Candidate.countDocuments({ round2Qualified: true }),
+    Candidate.countDocuments({ certificate: { $ne: null } }),
+    Candidate.countDocuments({ certificateStale: true }),
+    EditRequest.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
+  ]);
+  const editRequests = { pending: 0, approved: 0, rejected: 0 };
   byStatus.forEach(({ _id, count }) => {
-    registrations[_id] = count;
+    editRequests[_id] = count;
   });
-  return { candidates, round2Qualified, certificates, registrations };
+  return {
+    candidates,
+    round2Qualified,
+    certificates,
+    certificatesStale,
+    editRequests,
+  };
 };
 
 module.exports = {
   list,
   exportXlsx,
   findById,
-  toCandidate,
   update,
   remove,
   stats,

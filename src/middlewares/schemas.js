@@ -68,14 +68,15 @@ const optionalContact = (label, check) =>
     })
     .label(label);
 
-const registration = J.object({
+// Yêu cầu chỉnh sửa: chỉ cần gửi trường muốn sửa.
+const editRequest = J.object({
   sbd,
-  fullName: text('Họ tên', 100).required(),
-  dob: dob.required(),
-  grade: grade.required(),
-  school: text('Trường').required(),
-  province: text('Tỉnh/TP', 100).required(),
-  parentName: text('Phụ huynh', 100).required(),
+  fullName: text('Họ tên', 100),
+  dob,
+  grade,
+  school: text('Trường'),
+  province: text('Tỉnh/TP', 100),
+  parentName: text('Phụ huynh', 100),
   phone: optionalContact('Số điện thoại', (value, helpers) => {
     const phone = cleanPhone(value);
     return PHONE_REGEX.test(phone) ? phone : helpers.error('any.invalid');
@@ -99,7 +100,6 @@ const settings = J.object({
     .label('Mã SBD'),
   lookupOpen: J.boolean().strict().label('Mở tra cứu'),
   round1ResultPublished: J.boolean().strict().label('Công bố kết quả vòng 1'),
-  registrationOpen: J.boolean().strict().label('Mở đăng ký'),
   certificateDownloadOpen: J.boolean().strict().label('Mở tải chứng chỉ'),
 });
 
@@ -124,15 +124,6 @@ const candidateUpdate = J.object({
   round2Qualified: J.boolean().strict().label('Vào vòng 2'),
 }).min(1);
 
-const approve = J.object({
-  ids: J.array()
-    .items(J.string().trim().max(50).label('Mã đăng ký'))
-    .min(1)
-    .max(1000)
-    .required()
-    .label('Danh sách đăng ký'),
-});
-
 const reject = J.object({
   reason: text('Lý do từ chối', 500).required(),
 });
@@ -140,9 +131,8 @@ const reject = J.object({
 module.exports = {
   login,
   sbdOnly,
-  registration,
+  editRequest,
   settings,
   candidateUpdate,
-  approve,
   reject,
 };

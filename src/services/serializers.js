@@ -10,47 +10,47 @@ const fileInfo = (file) =>
 const pickInfo = (doc) =>
   Object.fromEntries(INFO_FIELDS.map((field) => [field, doc[field] ?? '']));
 
-// Candidate cho admin. registration (nếu truyền) là document Registration.
-const candidate = (doc, registration) => ({
+// SBD vòng 2 chỉ có nghĩa khi thí sinh đang ở danh sách vào vòng 2.
+const sbd2Of = (doc) => (doc.round2Qualified && doc.sbd2) || null;
+
+// Candidate cho admin.
+const candidate = (doc) => ({
   id: String(doc._id),
   region: doc.region,
   sbd: doc.sbd,
   ...pickInfo(doc),
   round2Qualified: !!doc.round2Qualified,
+  sbd2: sbd2Of(doc),
   certificate: fileInfo(doc.certificate),
-  registration: registration
-    ? {
-        id: String(registration._id),
-        status: registration.status,
-        sbd2: registration.sbd2 ?? null,
-      }
-    : null,
+  certificateStale: !!doc.certificateStale,
   createdAt: doc.createdAt,
   updatedAt: doc.updatedAt,
 });
 
-// Registration cho admin. doc.candidate phải được populate.
-const registration = (doc) => {
-  const submitted = pickInfo(doc);
-  const populated = doc.candidate && doc.candidate._id ? doc.candidate : null;
-  const original = populated ? pickInfo(populated) : null;
+// EditRequest cho admin. doc.candidate phải được populate. Đang chờ thì so với
+// thông tin hiện tại; đã xử lý thì so với thông tin tại lúc xử lý.
+const editRequest = (doc) => {
+  const current = doc.candidate;
+  const original = pickInfo(doc.original || current || {});
+  const requested = { ...original };
+  INFO_FIELDS.forEach((field) => {
+    if (doc.changes[field]) requested[field] = doc.changes[field];
+  });
   return {
     id: String(doc._id),
-    candidateId: String(populated ? populated._id : doc.candidate),
-    sbd: doc.sbd,
-    ...submitted,
+    candidateId: current ? String(current._id) : null,
+    sbd: current ? current.sbd : '',
+    fullName: current ? current.fullName : original.fullName,
     original,
-    changedFields: original
-      ? INFO_FIELDS.filter((field) => submitted[field] !== original[field])
-      : [],
+    requested,
+    changedFields: INFO_FIELDS.filter(
+      (field) => requested[field] !== original[field],
+    ),
     status: doc.status,
     rejectReason: doc.rejectReason ?? null,
-    seq: doc.seq ?? null,
-    sbd2: doc.sbd2 ?? null,
-    approvedAt: doc.approvedAt ?? null,
-    approvedBy: doc.approvedByEmail ?? null,
+    handledAt: doc.handledAt ?? null,
+    handledBy: doc.handledByEmail ?? null,
     createdAt: doc.createdAt,
-    updatedAt: doc.updatedAt,
   };
 };
 
@@ -66,12 +66,12 @@ const publicInfo = (doc) => ({
   emailMasked: maskEmail(doc.email),
 });
 
-const publicRegistrationStatus = (doc) =>
+const publicEditRequest = (doc) =>
   doc
     ? {
         status: doc.status,
-        sbd2: doc.sbd2 ?? null,
         rejectReason: doc.rejectReason ?? null,
+        createdAt: doc.createdAt,
       }
     : null;
 
@@ -79,7 +79,8 @@ module.exports = {
   fileInfo,
   pickInfo,
   candidate,
-  registration,
+  sbd2Of,
+  editRequest,
   publicInfo,
-  publicRegistrationStatus,
+  publicEditRequest,
 };

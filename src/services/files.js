@@ -1,7 +1,11 @@
 // Chứng chỉ (PDF theo thí sinh) và sổ tay (một PDF chung).
 const path = require('path');
 const { Candidate, Setting } = require('../models');
-const { UPLOAD_SUBDIR, SETTINGS_ID } = require('../constants');
+const {
+  UPLOAD_SUBDIR,
+  SETTINGS_ID,
+  CERTIFICATE_FIELDS,
+} = require('../constants');
 const { createError } = require('../errors');
 const { normalizeSbd } = require('../utils/sbd');
 const { removeFile, isPdfFile, decodeOriginalName } = require('../utils/files');
@@ -9,6 +13,7 @@ const storage = require('../utils/storage');
 const settingsService = require('./settings');
 const candidatesService = require('./candidates');
 const publicService = require('./public');
+const serialize = require('./serializers');
 
 const { CERTIFICATES, HANDBOOK } = UPLOAD_SUBDIR;
 
@@ -30,9 +35,49 @@ const eachLimit = async (items, limit, worker) => {
   await Promise.all(Array.from({ length: limit }, run));
 };
 
+// Chuỗi JSON { "<SBD>": { fullName, grade, school } } → Map SBD → thông tin.
+const parsePrinted = (raw) => {
+  if (!raw) return new Map();
+  let data;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    data = null;
+  }
+  const valid = (info) => info && typeof info === 'object';
+  if (!valid(data) || !Object.values(data).every(valid)) {
+    throw createError('VALIDATION_ERROR', 'Trường printed không hợp lệ');
+  }
+  return new Map(
+    Object.entries(data).map(([sbd, info]) => [normalizeSbd(sbd), info]),
+  );
+};
+
+// Giấy vừa lưu có in khác thông tin hiện tại không. Tính ngay trong lệnh ghi:
+// tạo hàng loạt mất vài phút, thí sinh có thể bị sửa sau khi trình duyệt đã
+// đọc thông tin. Không biết giấy in gì (tải tay) thì coi là đúng.
+const staleExpression = (printed) =>
+  printed
+    ? {
+        $or: CERTIFICATE_FIELDS.map((field) => ({
+          $ne: [
+            { $ifNull: [`$${field}`, ''] },
+            { $literal: String(printed[field] ?? '') },
+          ],
+        })),
+      }
+    : { $literal: false };
+
 // files: mảng file của multer (đã nằm trên đĩa với tên ngẫu nhiên).
-// Tên gốc của file = "<SBD vòng 1>.pdf".
-const uploadCertificates = async (files) => {
+// Tên gốc của file = "<SBD vòng 1>.pdf". rawPrinted: thông tin đã in trên giấy.
+const uploadCertificates = async (files, rawPrinted) => {
+  let printed;
+  try {
+    printed = parsePrinted(rawPrinted);
+  } catch (err) {
+    await Promise.all(files.map((file) => removeFile(file.path)));
+    throw err;
+  }
   const matched = [];
   const unmatched = [];
   const accepted = new Map(); // SBD → { file, fileName }
@@ -84,16 +129,23 @@ const uploadCertificates = async (files) => {
     const old = candidate.certificate;
     await Candidate.updateOne(
       { _id: candidate._id },
-      {
-        $set: {
-          certificate: {
-            fileName,
-            ...stored,
-            size: file.size,
-            uploadedAt: new Date(),
+      [
+        {
+          $set: {
+            certificate: {
+              $literal: {
+                fileName,
+                ...stored,
+                size: file.size,
+                uploadedAt: new Date(),
+              },
+            },
+            certificateStale: staleExpression(printed.get(sbd)),
+            updatedAt: '$$NOW',
           },
         },
-      },
+      ],
+      { updatePipeline: true },
     );
     if (old) await storage.remove(CERTIFICATES, old);
     matched.push({
@@ -142,7 +194,7 @@ const deleteCertificate = async (candidateId) => {
   candidate.certificate = null;
   await candidate.save();
   await storage.remove(CERTIFICATES, old);
-  return candidatesService.toCandidate(candidate);
+  return serialize.candidate(candidate);
 };
 
 // file: file của multer (đã nằm trên đĩa).

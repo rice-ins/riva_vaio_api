@@ -1,13 +1,13 @@
 const config = require('../configs');
-const { Setting, Registration } = require('../models');
+const { Setting, Candidate } = require('../models');
 const { SETTINGS_ID } = require('../constants');
 const { createError } = require('../errors');
+const round2Service = require('./round2');
 const serialize = require('./serializers');
 
 const SWITCHES = [
   'lookupOpen',
   'round1ResultPublished',
-  'registrationOpen',
   'certificateDownloadOpen',
 ];
 
@@ -24,7 +24,7 @@ const getDoc = async () => {
 };
 
 const hasIssuedSbd2 = async () =>
-  !!(await Registration.exists({ sbd2: { $type: 'string' } }));
+  !!(await Candidate.exists({ sbd2: { $type: 'string' } }));
 
 const toSettings = async (doc) => ({
   sbdPrefix: doc.sbdPrefix,
@@ -54,33 +54,24 @@ const update = async (body) => {
   if (body.sbdPrefix !== undefined && body.sbdPrefix !== doc.sbdPrefix) {
     if (await hasIssuedSbd2()) throw createError('SBD_PREFIX_LOCKED');
     // Điều kiện sbdPrefixLocked ≠ true nằm ngay trong lệnh ghi nên không thể
-    // đổi mã chen vào giữa lúc đang duyệt (xem lockSbdPrefix).
+    // đổi mã chen vào giữa lúc đang cấp SBD (xem services/round2.js).
     const result = await Setting.updateOne(
       { _id: SETTINGS_ID, sbdPrefixLocked: { $ne: true } },
       { $set: { ...set, sbdPrefix: body.sbdPrefix } },
     );
     if (!result.matchedCount) throw createError('SBD_PREFIX_LOCKED');
+    // Thí sinh đã vào vòng 2 từ khi chưa có mã thì được cấp SBD ngay.
+    await round2Service.issueMissingSbd2();
   } else if (Object.keys(set).length) {
     await Setting.updateOne({ _id: SETTINGS_ID }, { $set: set });
   }
   return get();
 };
 
-// Khóa mã SBD và trả về mã (nguyên tử). null nếu chưa đặt mã.
-const lockSbdPrefix = async () => {
-  const doc = await Setting.findOneAndUpdate(
-    { _id: SETTINGS_ID, sbdPrefix: { $ne: '' } },
-    { $set: { sbdPrefixLocked: true } },
-    { returnDocument: 'after' },
-  );
-  return doc ? doc.sbdPrefix : null;
-};
-
 module.exports = {
   getDoc,
   get,
   update,
-  lockSbdPrefix,
   toSettings,
   toPublicConfig,
 };

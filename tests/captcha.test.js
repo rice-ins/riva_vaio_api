@@ -39,7 +39,7 @@ test('config công khai trả site key, không trả secret key', async () => {
   assert.doesNotMatch(JSON.stringify(res.body), /secret-key/);
 });
 
-for (const path of ['/public/lookup', '/public/registrations/check']) {
+for (const path of ['/public/lookup']) {
   test(`${path}: thiếu token → 400 CAPTCHA_REQUIRED, không gọi Cloudflare`, async () => {
     fakeCloudflare({ success: true });
     const res = await request(app)
@@ -97,9 +97,9 @@ test('token quá dài bị từ chối mà không gọi Cloudflare', async () =>
   assert.equal(calls.length, 0);
 });
 
-test('gửi đăng ký không cần captcha', async () => {
+test('gửi yêu cầu chỉnh sửa không cần captcha', async () => {
   fakeCloudflare({ success: true });
-  const res = await request(app).post(`${API}/public/registrations`).send({});
+  const res = await request(app).post(`${API}/public/edit-requests`).send({});
   assert.equal(res.body.errorCode, 'VALIDATION_ERROR');
   assert.equal(calls.length, 0);
 });
