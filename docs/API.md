@@ -120,7 +120,7 @@ Lỗi: `VALIDATION_ERROR` (400, kèm `errors: [{ field, message }]`), `NO_CHANGE
 | PUT | `/admin/settings` | body: bất kỳ trường nào trong `sbdPrefix, lookupOpen, round1ResultPublished, certificateDownloadOpen` → `Settings`. Lỗi `SBD_PREFIX_LOCKED` (409) |
 | POST | `/admin/candidates/import?dryRun=true\|false` | multipart, field `file` (.xlsx). Xem dưới |
 | GET | `/admin/candidates` | query `search` (SBD vòng 1, SBD vòng 2, họ tên, trường, SĐT), `region`, `round2Qualified` (`true\|false`), `hasCertificate` (`true\|false`), `certificateStale` (`true\|false`), `page`, `limit` → trang `Candidate` |
-| GET | `/admin/candidates/export` | file .xlsx (cùng bộ lọc với danh sách) |
+| GET | `/admin/candidates/export` | file .xlsx (cùng bộ lọc với danh sách). Query `fields` (tùy chọn): các cột cần xuất, cách nhau bằng dấu phẩy |
 | PATCH | `/admin/candidates/:id` | sửa các trường thông tin và `round2Qualified` → `Candidate`. Bật `round2Qualified` thì cấp luôn SBD vòng 2 |
 | DELETE | `/admin/candidates/:id` | 409 `CANDIDATE_QUALIFIED` nếu đang ở danh sách vào vòng 2 |
 | POST | `/admin/round2/import?dryRun=true\|false&replace=true\|false` | multipart, field `file` (.xlsx). Xem dưới |
@@ -195,6 +195,7 @@ Phần trên giữ nguyên. Dưới đây là các điểm phần trên chưa n�
 - `GET /admin/certificates/:candidateId` và endpoint `export` cần header `Authorization`, nên frontend phải tải bằng fetch/axios (`responseType: 'blob'`), không dùng `href` được.
 - `GET /public/certificates/:sbd`: kiểm tra công tắc trước (403 `CERTIFICATE_CLOSED`); SBD không tồn tại cũng trả 404 `CERTIFICATE_NOT_FOUND`.
 - File xuất: thí sinh = 10 cột của file import + `Vào vòng 2`, `Chứng chỉ`, `SBD vòng 2` (import lại được).
+- `fields` của endpoint `export` nhận các tên `region, sbd, fullName, dob, grade, school, province, parentName, phone, email, round2Qualified, certificate, sbd2`, ví dụ `fields=email` chỉ xuất cột Email. Cột trong file luôn theo thứ tự trên; tên không hợp lệ bị bỏ qua; không gửi `fields` thì xuất đủ cột. File thiếu cột bắt buộc của file import thì không import lại được.
 
 ### Yêu cầu chỉnh sửa
 
