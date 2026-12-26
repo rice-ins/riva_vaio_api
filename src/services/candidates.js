@@ -45,23 +45,45 @@ const list = async (query, { page, limit, skip }) => {
   return { items: docs.map(serialize.candidate), total, page, limit };
 };
 
+// Các cột của file xuất, theo đúng thứ tự trong file.
+const EXPORT_COLUMNS = [
+  ...ROUND1_COLUMNS.map(({ field, header }) => ({
+    field,
+    header,
+    width: 20,
+    value: (item) => (field === 'dob' ? ymdToDmy(item.dob) : item[field]),
+  })),
+  {
+    field: 'round2Qualified',
+    header: 'Vào vòng 2',
+    value: (item) => (item.round2Qualified ? 'Có' : 'Không'),
+  },
+  {
+    field: 'certificate',
+    header: 'Chứng chỉ',
+    value: (item) => (item.certificate ? 'Có' : 'Chưa có'),
+  },
+  { field: 'sbd2', header: 'SBD vòng 2', value: (item) => item.sbd2 || '' },
+];
+
+// `fields=email,phone`: chỉ xuất các cột được chọn (vẫn theo thứ tự của file).
+// Không gửi, hoặc không có tên nào hợp lệ, thì xuất đủ cột.
+const pickExportColumns = (fields) => {
+  const wanted = new Set(
+    []
+      .concat(fields ?? [])
+      .flatMap((value) => String(value).split(','))
+      .map((value) => value.trim()),
+  );
+  const picked = EXPORT_COLUMNS.filter(({ field }) => wanted.has(field));
+  return picked.length ? picked : EXPORT_COLUMNS;
+};
+
 const exportXlsx = async (query) => {
   const docs = await Candidate.find(buildFilter(query)).sort({ sbd: 1 }).lean();
   const items = docs.map(serialize.candidate);
-  const columns = [
-    ...ROUND1_COLUMNS.map(({ header }) => ({ header, width: 20 })),
-    { header: 'Vào vòng 2' },
-    { header: 'Chứng chỉ' },
-    { header: 'SBD vòng 2' },
-  ];
-  const rows = items.map((item) => [
-    ...ROUND1_COLUMNS.map(({ field }) =>
-      field === 'dob' ? ymdToDmy(item.dob) : item[field],
-    ),
-    item.round2Qualified ? 'Có' : 'Không',
-    item.certificate ? 'Có' : 'Chưa có',
-    item.sbd2 || '',
-  ]);
+  const columns = pickExportColumns(query.fields);
+  const rows = items.map((item) => columns.map(({ value }) => value(item)));
   return buildWorkbookBuffer('Thí sinh', columns, rows);
 };
 

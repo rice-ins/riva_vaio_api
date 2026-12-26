@@ -974,6 +974,18 @@ test('admin: xuất Excel thí sinh', async () => {
   assert.equal(rows[1][8], PHONE);
   assert.deepEqual(rows[1].slice(10), ['Có', 'Chưa có', 'VA501178']);
 
+  // Chỉ xuất cột được chọn, theo thứ tự của file; tên lạ bị bỏ qua
+  const picked = await get(
+    '/admin/candidates/export?round2Qualified=true&fields=sbd2,email,khong-co',
+  )
+    .buffer()
+    .parse(binary);
+  assert.equal(picked.status, 200);
+  const pickedRows = await readXlsx(picked.body);
+  assert.deepEqual(pickedRows[0], ['Email', 'SBD vòng 2']);
+  assert.equal(pickedRows.length, 10);
+  assert.deepEqual(pickedRows[1], [rows[1][9], 'VA501178']);
+
   // File xuất ra import lại được (cột thừa bị bỏ qua)
   const reimport = await post('/admin/candidates/import?dryRun=true').attach(
     'file',
